@@ -6,6 +6,7 @@ import com.kragnoth.mobrules.rule.EffectSpec;
 import com.kragnoth.mobrules.rule.ItemSpec;
 import com.kragnoth.mobrules.rule.Loot;
 import com.kragnoth.mobrules.rule.MobContext;
+import com.kragnoth.mobrules.rule.NamedMob;
 import com.kragnoth.mobrules.rule.Rule;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -45,6 +46,7 @@ import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -110,30 +112,42 @@ public final class RuleEngine {
         List<String> applied = new ArrayList<>(mob.getData(MobRulesAttachments.APPLIED));
         Set<String> groups = new HashSet<>();
         List<Rule> candidates = only != null ? List.of(only) : forced != null ? RuleManager.rules() : RuleManager.forType(mob.getType());
+        NamedMob named = only == null ? RuleManager.named(mob) : null;
         for (Rule rule : candidates) {
             if (rule.group != null && groups.contains(rule.group)) continue;
-            if (only == null && rule != forced && rule.onlyOnRequest()) continue;
-            if (only == null && rule != forced && !rule.conditions.test(c)) continue;
-            try {
-                rule.apply(c);
-            } catch (Exception ex) {
-                MobRules.LOGGER.error("[Mob Rules] Rule {} failed on {}", rule.id, mob, ex);
-                continue;
-            }
-            String id = rule.id.toString();
-            if (!applied.contains(id)) applied.add(id);
+            if (only == null && rule != forced && (rule.onlyOnRequest() || !allowed(rule, named) || !rule.conditions.test(c))) continue;
+            if (!applyOne(rule, c, applied)) continue;
             if (rule.group != null) groups.add(rule.group);
-            if (MobRulesConfig.DEBUG.get()) {
-                MobRules.LOGGER.info("[Mob Rules] {} -> {} at {}", rule.id, mob.getType().getDescriptionId(), mob.blockPosition());
-            }
-            if (rule.affixes != null) rollAffixes(rule.affixes, c, applied);
             if (rule.stop) break;
         }
+        // last, so what the mob's own file says wins
+        if (named != null) applyOne(named.rule(), c, applied);
         mob.setData(MobRulesAttachments.APPLIED, List.copyOf(applied));
         MobRuntime rt = mob.getExistingDataOrNull(MobRulesAttachments.RUNTIME);
         if (rt != null) rt.generation = -1;
         if (!applied.isEmpty()) setupRuntime(mob);
         return applied;
+    }
+
+    /** A named mob is what its file says: other rules leave it alone unless the file or the rule asks for it. */
+    private static boolean allowed(Rule rule, @Nullable NamedMob named) {
+        return named == null || named.otherRules() || rule.conditions.picksNamed();
+    }
+
+    private static boolean applyOne(Rule rule, MobContext c, List<String> applied) {
+        try {
+            rule.apply(c);
+        } catch (Exception ex) {
+            MobRules.LOGGER.error("[Mob Rules] Rule {} failed on {}", rule.id, c.mob, ex);
+            return false;
+        }
+        String id = rule.id.toString();
+        if (!applied.contains(id)) applied.add(id);
+        if (MobRulesConfig.DEBUG.get()) {
+            MobRules.LOGGER.info("[Mob Rules] {} -> {} at {}", rule.id, c.mob.getType().getDescriptionId(), c.mob.blockPosition());
+        }
+        if (rule.affixes != null) rollAffixes(rule.affixes, c, applied);
+        return true;
     }
 
     private static void rollAffixes(com.kragnoth.mobrules.rule.Affix.Roll roll, MobContext c, List<String> applied) {
@@ -353,15 +367,31 @@ public final class RuleEngine {
 
     // ------------------------------------------------------------------ spawn control
 
+    /** Puts named mobs on vanilla's spawn list for this spot, so its caps, light checks and distances all apply. */
+    static void onPotentialSpawns(LevelEvent.PotentialSpawns event) {
+        List<NamedMob.Spawn> all = RuleManager.spawns(event.getMobCategory());
+        if (all.isEmpty() || !(event.getLevel() instanceof ServerLevel level)) return;
+        List<NamedMob.Spawn> here = new ArrayList<>();
+        boolean exclusive = false;
+        for (NamedMob.Spawn s : all) {
+            if (!s.at(level, event.getPos())) continue;
+            here.add(s);
+            exclusive |= s.exclusive();
+        }
+        if (exclusive) List.copyOf(event.getSpawnerDataList()).forEach(event::removeSpawnerData);
+        for (NamedMob.Spawn s : here) event.addSpawnerData(s.entry());
+    }
+
     static void onFinalizeSpawn(net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent event) {
         // world generation runs off-thread in a region; skip spawn control there to stay safe
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Mob mob = event.getEntity();
         List<Rule> rules = RuleManager.spawnControl(mob.getType());
         if (rules.isEmpty()) return;
+        NamedMob named = RuleManager.named(mob);
         MobContext c = null;
         for (Rule rule : rules) {
-            if (!rule.spawn.covers(event.getSpawnType())) continue;
+            if (!rule.spawn.covers(event.getSpawnType()) || !allowed(rule, named)) continue;
             if (c == null) c = new MobContext(mob, level);
             if (!rule.conditions.test(c) || !rule.spawn.denies(c)) continue;
             event.setSpawnCancelled(true);

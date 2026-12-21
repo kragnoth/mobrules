@@ -2,12 +2,7 @@ package com.kragnoth.mobrules.rule;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import java.util.Optional;
 import java.util.Set;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.neoforged.neoforge.event.EventHooks;
@@ -17,11 +12,11 @@ import net.neoforged.neoforge.event.EventHooks;
  * The rider spawns as a jockey (spawn type "jockey"), so other rules can target it; riders never get riders.
  */
 public final class Rider {
-    private final EntityType<?> type;
+    private final MobRef mob;
     private final double chance;
 
-    private Rider(EntityType<?> type, double chance) {
-        this.type = type;
+    private Rider(MobRef mob, double chance) {
+        this.mob = mob;
         this.chance = chance;
     }
 
@@ -31,19 +26,14 @@ public final class Rider {
         Json.checkKeys(o, path, Set.of("mob", "chance"));
         String id = Json.string(o, "mob", path);
         if (id == null) throw new RuleException(path, "needs \"mob\"");
-        Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(id));
-        if (type.isEmpty()) throw new RuleException(path, "unknown mob '" + id + "'");
-        return new Rider(type.get(), Json.number(o, "chance", 1.0, path));
+        return new Rider(MobRef.parse(id, path + ".mob"), Json.number(o, "chance", 1.0, path));
     }
 
     public void apply(MobContext c) {
         if (c.mob.getSpawnType() == EntitySpawnReason.JOCKEY || c.mob.isVehicle()) return;
         if (chance < 1 && c.random.nextDouble() >= chance) return;
-        Entity e = type.create(c.level, EntitySpawnReason.JOCKEY);
-        if (!(e instanceof Mob rider)) {
-            if (e != null) e.discard();
-            return;
-        }
+        Mob rider = mob.create(c.level, EntitySpawnReason.JOCKEY);
+        if (rider == null) return;
         rider.snapTo(c.mob.getX(), c.mob.getY(), c.mob.getZ(), c.mob.getYRot(), 0f);
         EventHooks.finalizeMobSpawn(rider, c.level, c.difficulty(), EntitySpawnReason.JOCKEY, null);
         rider.startRiding(c.mob, true, true);

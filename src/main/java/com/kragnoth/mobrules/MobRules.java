@@ -25,7 +25,7 @@ import org.slf4j.Logger;
 
 /**
  * Mob Rules: datapack JSON rules that change mobs when they spawn and while they live.
- * Rules live in data/<namespace>/mobrules/*.json and reload with /reload.
+ * Rules live in data/<namespace>/mobrules/*.json, named mobs in data/<namespace>/mobrules_mobs/*.json; both reload with /reload.
  */
 @Mod(MobRules.MODID)
 public final class MobRules {
@@ -62,5 +62,6 @@ public final class MobRules {
         bus.addListener(LivingExperienceDropEvent.class, RuleEngine::onXp);
         bus.addListener(net.neoforged.neoforge.event.entity.living.LivingDeathEvent.class, RuleEngine::onDeath);
         bus.addListener(net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent.class, RuleEngine::onFinalizeSpawn);
+        bus.addListener(net.neoforged.neoforge.event.level.LevelEvent.PotentialSpawns.class, RuleEngine::onPotentialSpawns);
     }
 }

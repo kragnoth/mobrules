@@ -1,0 +1,1 @@
+{ "mob": "minecraft:skeleton", "attributes": { "max_health": { "set": 27 } }, "other_rules": true }

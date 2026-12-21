@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 (Minecraft 26.1.2)
+- **Named mobs**: define a custom mob once in `data/<ns>/mobrules_mobs/` and use its id in natural spawns, spawners, riders,
+  summons, reinforcements, eggs and commands. It is a normal mob underneath, so clients need nothing extra. See the README.
+- `/mobrules mob list|summon|egg|spawner`.
+- Condition `named_mobs`. Ordinary rules skip named mobs without it, unless the mob sets `other_rules`.
+- Editor: "New named mob", with its own spawn list and a spawn egg button.
+
 ## 0.8.0 (Minecraft 26.1.2)
 - Ported to Minecraft 26.1.2 / NeoForge 26.1.2.130 (Java 25). Same features; see `docs/PORT_26.1.2.md`.
 - 1.21.1 rules keep working: `generic.` / `player.` attribute ids and the `spawn_egg` spawn type are still accepted.

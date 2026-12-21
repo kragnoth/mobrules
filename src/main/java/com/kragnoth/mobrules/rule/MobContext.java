@@ -34,11 +34,15 @@ public final class MobContext {
     /** Horizontal distance from the world spawn point, in blocks. */
     public double distanceFromSpawn() {
         if (distance < 0) {
-            BlockPos spawn = level.getRespawnData().pos();
-            double dx = pos.getX() - spawn.getX(), dz = pos.getZ() - spawn.getZ();
-            distance = Math.sqrt(dx * dx + dz * dz);
+            distance = distanceFromSpawn(level, pos);
         }
         return distance;
+    }
+
+    static double distanceFromSpawn(ServerLevel level, BlockPos pos) {
+        BlockPos spawn = level.getRespawnData().pos();
+        double dx = pos.getX() - spawn.getX(), dz = pos.getZ() - spawn.getZ();
+        return Math.sqrt(dx * dx + dz * dz);
     }
 
     /** Looked up on first use: it reads the chunk and, since 26.1, the moon's environment attribute. */

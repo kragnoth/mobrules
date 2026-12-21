@@ -194,6 +194,7 @@ table.stats tr.changed td:first-child { color: var(--accent); font-weight: 700; 
     <div class="list" id="ruleList"></div>
     <div class="new">
       <button class="btn go" id="newBtn" style="width:100%">New rule</button>
+      <button class="btn" id="newMobBtn" style="width:100%;margin-top:6px" title="A custom mob with its own id, like a maze zombie">New named mob</button>
     </div>
   </aside>
 
@@ -274,12 +275,19 @@ let showAll = false;
 try { showAll = localStorage.getItem("mr_all") === "1"; } catch {}
 let showSpawner = false;
 const TABS = [
+  ["mob", "This mob"],
   ["simple", "Simple"], ["quick", "Quick setup"], ["who", "Who and where"], ["spawning", "Spawning"], ["stats", "Stats"], ["gear", "Gear"],
   ["look", "Name and effects"], ["combat", "Combat"], ["powers", "Powers"], ["behavior", "Behavior"], ["loot", "Loot"], ["json", "JSON"],
 ];
 const SLOTS = [["mainhand", "Main hand"], ["offhand", "Off hand"], ["head", "Head"], ["chest", "Chest"], ["legs", "Legs"], ["feet", "Feet"], ["body", "Body (horse or wolf armor)"]];
 
 const R = () => current.rule;
+/** Named mobs have "@" in front of their id here; they have their own first tab and none of the "which mobs" ones. */
+const isMob = () => !!current && current.id.startsWith("@");
+const RULE_ONLY = ["simple", "quick", "who", "spawning"];
+const tabsFor = () => TABS.filter(([k]) => (isMob() ? !RULE_ONLY.includes(k) : k !== "mob"));
+const homeTab = () => (isMob() ? "mob" : "simple");
+const plainId = (id) => id.replace(/^@/, "");
 function get(path, def) {
   let o = R();
   for (const k of path) { if (o == null || typeof o !== "object") return def; o = o[k]; }
@@ -316,9 +324,9 @@ function changed() {
   dirty = true; schedulePreview();
   if ($("unsaved")) $("unsaved").hidden = false;
   const old = document.querySelector(".form .summary");
-  if (old && current) old.replaceWith(summaryBox());
+  if (old && current && !isMob()) old.replaceWith(summaryBox());
 }
-const previewMob = () => get(["_editor", "mob"]) || firstMob() || "minecraft:zombie";
+const previewMob = () => (isMob() ? get(["mob"]) : get(["_editor", "mob"])) || firstMob() || "minecraft:zombie";
 function firstMob() {
   const m = get(["conditions", "mobs"]);
   const list = Array.isArray(m) ? m : m ? [m] : [];
@@ -332,6 +340,8 @@ function opts(kind) {
   const mods = (arr) => [...new Set(arr.map((x) => (x.id || x).split(":")[0]))].map((ns) => ({ id: ns + ":*", label: "everything from " + ns }));
   switch (kind) {
     case "mob": return REG.mobs.map((m) => ({ id: m.id, label: m.name }));
+    case "any_mob": return [...(REG.named_mobs || []).map((m) => ({ id: m.id, label: m.name })), ...opts("mob")];
+    case "named": return (REG.named_mobs || []).map((m) => ({ id: m.id, label: m.name }));
     case "mobs": return [...opts("mob"), ...ids(REG.entity_tags), ...mods(REG.mobs)];
     case "item": return REG.items.map((i) => ({ id: i.id, label: i.name, icon: true }));
     case "items": return [...opts("item"), ...ids(REG.item_tags)];
@@ -742,6 +752,7 @@ function summaryBox() {
 
 /* ------------------------------------------------------------------ simple */
 const pct = (c) => (c === undefined ? 100 : Math.round(c * 100));
+const baseOf = (id) => ((REG.named_mobs || []).find((m) => m.id === id) || { base: id }).base;
 function mobName(id) { const m = REG.mobs.find((x) => x.id === id); return m ? m.name : id; }
 function itemName(id) { const i = REG.items.find((x) => x.id === id); return i ? i.name : id; }
 function sentenceHtml() {
@@ -1082,8 +1093,8 @@ function renderTab() {
   const f = $("form");
   f.innerHTML = "";
   if (!current) return;
-  if (current.readonly) f.append(h(`<p class="hint">This rule comes from another datapack, so it is read-only here. Use "Copy into editor" in the list to make an editable copy.</p>`));
-  const build = { simple: tabSimple, quick: tabQuick, who: tabWho, spawning: tabSpawning, stats: tabStats, gear: tabGear, look: tabLook, combat: tabCombat, powers: tabPowers, behavior: tabBehavior, loot: tabLoot, json: tabJson }[tab];
+  if (current.readonly) f.append(h(`<p class="hint">This comes from another datapack, so it is read-only here. Use "Copy into editor" in the list to make an editable copy.</p>`));
+  const build = { mob: tabMob, simple: tabSimple, quick: tabQuick, who: tabWho, spawning: tabSpawning, stats: tabStats, gear: tabGear, look: tabLook, combat: tabCombat, powers: tabPowers, behavior: tabBehavior, loot: tabLoot, json: tabJson }[tab];
   build(f);
 }
 function tabWho(f) {
@@ -1094,6 +1105,7 @@ function tabWho(f) {
   ));
   f.append(field("Which mobs", "Tags match many mobs at once; use − on a chip to exclude it.",
     row("Mobs", picker({ kind: "mobs", value: get(["conditions", "mobs"]), onChange: (v) => set(["conditions", "mobs"], v), placeholder: "any mob" })),
+    row("Named mobs", picker({ kind: "named", value: get(["conditions", "named_mobs"]), onChange: (v) => set(["conditions", "named_mobs"], v), placeholder: "left alone unless you pick them here" })),
     row("Categories", picker({ kind: "categories", value: get(["conditions", "categories"]), allowNot: false, onChange: (v) => set(["conditions", "categories"], v), placeholder: "any" })),
     row("Hostile", bind(["conditions", "hostile"], tri, "hostile only", "non-hostile only")),
     row("Baby", bind(["conditions", "baby"], tri, "babies only", "adults only")),
@@ -1145,7 +1157,7 @@ function tabSpawning(f) {
   }
   const spBox = field("Custom spawner", "Spawns this mob near players wherever this rule's conditions pass, on any floor level, so it works inside structures like mazes and dungeons. Set the structure, biome, light or nearby blocks in Who and where.",
     row("", chk(spOn, "Spawn this mob with its own spawner", (b) => { set(sp, b ? { mob: previewMob(), interval: 600, attempts: 2, max_nearby: { count: 3, radius: 64 } } : undefined); if (b && !get(["conditions", "mobs"])) set(["conditions", "mobs"], [previewMob()]); renderTab(); })),
-    spOn ? row("Mob", picker({ kind: "mob", value: get([...sp, "mob"]), multi: false, onChange: (v) => set([...sp, "mob"], v) })) : null,
+    spOn ? row("Mob", picker({ kind: "any_mob", value: get([...sp, "mob"]), multi: false, onChange: (v) => set([...sp, "mob"], v) })) : null,
     spOn ? row("", chk(get([...sp, "apply_to_others"]), "Also change matching mobs this spawner didn't make (natural spawns, spawn eggs...)", (b) => set([...sp, "apply_to_others"], b || undefined))) : null,
     spOn ? row("How often", h(`<span class="lbl">every</span>`), bind([...sp, "interval"], numIn, "1", "200"), h(`<span class="lbl">ticks, try</span>`), bind([...sp, "attempts"], numIn, "1", "4"), h(`<span class="lbl">spots, each with chance</span>`), bind([...sp, "chance"], numIn, "0.05", "1")) : null,
     spOn ? row("Distance from player", bind([...sp, "distance"], rangeEdit), h(`<span class="lbl">floors searched up and down</span>`), bind([...sp, "vertical_range"], numIn, "1", "24")) : null,
@@ -1154,7 +1166,7 @@ function tabSpawning(f) {
     spOn ? row("Placement", (() => { const s = h(`<select><option value="ground">on the ground</option><option value="water">in water</option><option value="air">in the air</option></select>`); s.value = get([...sp, "placement"]) || "ground"; s.onchange = () => set([...sp, "placement"], s.value === "ground" ? undefined : s.value); return s; })(),
       chk(get([...sp, "vanilla_checks"]) !== false, "Also obey the mob's normal spawn rules (darkness for monsters)", (b) => set([...sp, "vanilla_checks"], b ? undefined : false))) : null,
     spOn ? row("", chk(get([...sp, "persistent"]), "Spawner mobs never despawn (they will pile up; use with a low cap)", (b) => set([...sp, "persistent"], b))) : null,
-    spOn && get(["conditions", "mobs"]) && !(get(["conditions", "mobs"]) || []).includes(get([...sp, "mob"])) ? h(`<p class="hint" style="color:var(--danger)">Who and where limits this rule to other mobs, so the spawner's mob would never match. Add it there or clear that list.</p>`) : null,
+    spOn && get(["conditions", "mobs"]) && !(get(["conditions", "mobs"]) || []).includes(baseOf(get([...sp, "mob"]))) ? h(`<p class="hint" style="color:var(--danger)">Who and where limits this rule to other mobs, so the spawner's mob would never match. Add it there or clear that list.</p>`) : null,
   );
   f.append(spBox);
   f.append(field("Structure spawns", "Adds mobs to a structure's own spawn list, the way fortresses get blazes. Applies after rejoining the world.", structureSpawns()));
@@ -1194,7 +1206,7 @@ function tabSpawningRest(f) {
     h(`<p class="hint">For scale: zombies have weight 95 and spiders 100 in most overworld biomes, in groups of 4.</p>`),
   ));
   f.append(field("Riders", null,
-    row("Rider", picker({ kind: "mob", value: get(["rider", "mob"]), multi: false, placeholder: "none", onChange: (v) => set(["rider"], v ? { ...(get(["rider"]) || {}), mob: v } : undefined) }),
+    row("Rider", picker({ kind: "any_mob", value: get(["rider", "mob"]), multi: false, placeholder: "none", onChange: (v) => set(["rider"], v ? { ...(get(["rider"]) || {}), mob: v } : undefined) }),
       h(`<span class="lbl">chance</span>`), bind(["rider", "chance"], numIn, "0.05", "1")),
   ));
 }
@@ -1305,7 +1317,7 @@ function tabCombat(f) {
   f.append(field("When it's hurt", null,
     row("Thorns damage", bind(["combat", "on_hurt", "thorns"], numIn, "0.5", "melee only")),
     effectList(["combat", "on_hurt", "attacker_effects"]),
-    row("Calls for help", picker({ kind: "mob", value: get(["combat", "on_hurt", "reinforcements", 0, "mob"]), multi: false, placeholder: "same mob", onChange: (v) => set(["combat", "on_hurt", "reinforcements"], [{ ...(get(["combat", "on_hurt", "reinforcements", 0]) || { count: 1, chance: 0.3 }), mob: v }]) }),
+    row("Calls for help", picker({ kind: "any_mob", value: get(["combat", "on_hurt", "reinforcements", 0, "mob"]), multi: false, placeholder: "same mob", onChange: (v) => set(["combat", "on_hurt", "reinforcements"], [{ ...(get(["combat", "on_hurt", "reinforcements", 0]) || { count: 1, chance: 0.3 }), mob: v }]) }),
       h(`<span class="lbl">count</span>`), numSpec(get(["combat", "on_hurt", "reinforcements", 0, "count"]), (n) => set(["combat", "on_hurt", "reinforcements"], n === undefined ? undefined : [{ ...(get(["combat", "on_hurt", "reinforcements", 0]) || {}), count: n }]), { step: "1" }),
       h(`<span class="lbl">chance</span>`), bind(["combat", "on_hurt", "reinforcements", 0, "chance"], numIn, "0.05", "0.3"),
       h(`<span class="lbl">cooldown</span>`), bind(["combat", "on_hurt", "reinforce_cooldown"], numIn, "20", "200 ticks")),
@@ -1316,7 +1328,7 @@ function tabCombat(f) {
   f.append(field("When it dies", null,
     row("Explode", h(`<span class="lbl">power</span>`), bind(["on_death", "explode", "power"], numIn, "0.5", "creeper = 3"), chk(get(["on_death", "explode", "fire"]), "Fire", (b) => set(["on_death", "explode", "fire"], b)), chk(get(["on_death", "explode", "break_blocks"]), "Breaks blocks", (b) => set(["on_death", "explode", "break_blocks"], b))),
     row("", chk(get(["on_death", "lightning"]), "Lightning strike (cosmetic)", (b) => set(["on_death", "lightning"], b))),
-    row("Splits into", picker({ kind: "mob", value: get(["on_death", "summon", 0, "mob"]), multi: false, placeholder: "nothing", onChange: (v) => set(["on_death", "summon"], v ? [{ ...(get(["on_death", "summon", 0]) || { count: 2 }), mob: v }] : undefined) }),
+    row("Splits into", picker({ kind: "any_mob", value: get(["on_death", "summon", 0, "mob"]), multi: false, placeholder: "nothing", onChange: (v) => set(["on_death", "summon"], v ? [{ ...(get(["on_death", "summon", 0]) || { count: 2 }), mob: v }] : undefined) }),
       h(`<span class="lbl">count</span>`), numSpec(get(["on_death", "summon", 0, "count"]), (n) => get(["on_death", "summon", 0]) && set(["on_death", "summon", 0, "count"], n), { step: "1" }),
       h(`<span class="lbl">chance</span>`), bind(["on_death", "summon", 0, "chance"], numIn, "0.05", "1")),
   ));
@@ -1349,7 +1361,7 @@ function tabPowers(f) {
       if (["leap", "charge", "pull", "slam"].includes(ty)) card.append(row("Strength", numIn(a.strength, (n) => { a.strength = n; upd(); }, "0.1", "1"),
         ty === "slam" || ty === "charge" ? h(`<span class="lbl">damage</span>`) : null, ty === "slam" || ty === "charge" ? numIn(a.damage, (n) => { a.damage = n; upd(); }, "0.5", "its attack damage") : null,
         ty === "slam" ? h(`<span class="lbl">radius</span>`) : null, ty === "slam" ? numIn(a.radius, (n) => { a.radius = n; upd(); }, "0.5", "4") : null));
-      if (ty === "summon") card.append(row("Minion", picker({ kind: "mob", value: a.mobs?.[0]?.mob, multi: false, placeholder: "same mob", onChange: (v) => { a.mobs = [{ ...(a.mobs?.[0] || { count: 2 }), mob: v }]; upd(); } }),
+      if (ty === "summon") card.append(row("Minion", picker({ kind: "any_mob", value: a.mobs?.[0]?.mob, multi: false, placeholder: "same mob", onChange: (v) => { a.mobs = [{ ...(a.mobs?.[0] || { count: 2 }), mob: v }]; upd(); } }),
         h(`<span class="lbl">count</span>`), numSpec(a.mobs?.[0]?.count, (n) => { a.mobs = [{ ...(a.mobs?.[0] || {}), count: n }]; upd(); }, { step: "1" })));
       if (ty === "web") card.append(row("Block", picker({ kind: "blocks", value: a.block, multi: false, placeholder: "minecraft:cobweb", onChange: (v) => { a.block = v; upd(); } }),
         h(`<span class="lbl">removed after</span>`), numIn(a.duration, (n) => { a.duration = n; upd(); }, "20", "100"), h(`<span class="lbl">ticks</span>`)));
@@ -1411,7 +1423,7 @@ function tabJson(f) {
   ta.value = JSON.stringify(clean(R()), null, 2);
   const apply = h(`<button class="btn go">Use this JSON</button>`), check = h(`<button class="btn">Check for errors</button>`);
   apply.onclick = () => { try { current.rule = JSON.parse(ta.value); changed(); toast("JSON applied."); } catch (e) { toast("That isn't valid JSON: " + e.message, true); } };
-  check.onclick = async () => { try { await api("POST", "/api/validate", ta.value); toast("No errors found."); } catch (e) { toast(e.message, true); } };
+  check.onclick = async () => { try { await api("POST", validateUrl(), ta.value); toast("No errors found."); } catch (e) { toast(e.message, true); } };
   f.append(field("Rule JSON", "Everything the form edits, plus anything it doesn't (like any_of groups). Keys starting with _ are notes for the editor and ignored by the game.", ta, h(`<div class="inline" style="margin-top:8px"></div>`)));
   f.lastElementChild.lastElementChild.append(apply, check);
 }
@@ -1430,9 +1442,48 @@ function lev(a, b) {
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 }
+/* ------------------------------------------------------------------ named mobs */
+function tabMob(f) {
+  f.append(field("What it is", "A named mob is a normal mob underneath, so players don't need this mod. Give it stats, gear, loot and powers in the other tabs.",
+    row("Based on", picker({ kind: "mob", value: get(["mob"]), multi: false, onChange: (v) => { if (v) { set(["mob"], v); renderTab(); } } })),
+    row("Name", (() => { const i = textIn(nameObj().text, (v) => setName("text", v), "shown above it"); return i; })()),
+    row("", chk(get(["other_rules"]), "Also let ordinary rules change it (off: only what you set here)", (b) => set(["other_rules"], b || undefined))),
+  ));
+  const box = field("Where it spawns", "Each entry goes on the game's own spawn list, so light, distance and mob caps work as usual. No entries: it only comes from eggs, spawners, commands and other rules.");
+  const list = h(`<div></div>`);
+  const draw = () => {
+    list.innerHTML = "";
+    (get(["spawns"]) || []).forEach((e, i) => {
+      const put = (k, v) => { if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) delete e[k]; else e[k] = v; changed(); };
+      const g = Array.isArray(e.group) ? e.group : [e.group ?? 1, e.group ?? 1];
+      const group = (a, b) => { a = Math.max(1, a || 1); b = Math.max(a, b || a); put("group", b > 1 ? [a, b] : undefined); g[0] = a; g[1] = b; };
+      const rm = h(`<button class="btn small bad">Remove</button>`);
+      rm.onclick = () => { const l = get(["spawns"]); l.splice(i, 1); set(["spawns"], l); draw(); };
+      const card = h(`<div class="item-card"></div>`);
+      card.append(
+        row("Structures", picker({ kind: "structures", value: e.structures, onChange: (v) => put("structures", v), placeholder: "anywhere" })),
+        row("Biomes", picker({ kind: "biomes", value: e.biomes, onChange: (v) => put("biomes", v), placeholder: "any biome" })),
+        row("Dimensions", picker({ kind: "dimensions", value: e.dimensions, onChange: (v) => put("dimensions", v), placeholder: "any" })),
+        row("Height", rangeEdit(e.height, (v) => put("height", v))),
+        row("How common", h(`<span class="lbl">weight</span>`), numIn(e.weight, (n) => put("weight", n), "1", "50"), h(`<span class="lbl">group of</span>`), numIn(g[0], (n) => group(n, g[1]), "1", "1"), h(`<span class="lbl">to</span>`), numIn(g[1], (n) => group(g[0], n), "1", "1")),
+        row("", chk(e.exclusive, "Nothing else of its kind spawns there", (b) => put("exclusive", b || undefined)), rm));
+      list.append(card);
+    });
+    const add = h(`<button class="btn small">Add a place</button>`);
+    add.onclick = () => { set(["spawns"], [...(get(["spawns"]) || []), { weight: 50 }]); draw(); };
+    list.append(add, h(`<p class="hint">For scale: zombies have weight 95 and spiders 100 in most overworld biomes. Time, moon, weather, nearby blocks and events also work here; add them in the JSON tab.</p>`));
+  };
+  draw();
+  box.append(list);
+  f.append(box);
+  const id = plainId(current.id), egg = h(`<button class="btn small">Give me a spawn egg</button>`);
+  egg.onclick = async () => { try { await api("POST", "/api/egg?id=" + encodeURIComponent(current.id)); toast("Check your inventory."); } catch (e) { toast(e.message, true); } };
+  f.append(field("Use it", "Its id also works as the mob in custom spawners, riders, reinforcements and summons.", row("", egg),
+    h(`<p class="hint"><code>/mobrules mob summon "${esc(id)}"</code><br><code>/mobrules mob spawner "${esc(id)}" ~ ~ ~</code></p>`)));
+}
 /** Turns a loader error into a sentence a person can act on. */
 function friendlyError(e) {
-  const m = e.match(/^([a-z0-9_.-]+:[a-z0-9_./-]+?)([.:].*?)?: (.*)$/s);
+  const m = e.match(/^([a-z0-9_.-]+:[a-z0-9_./-]+?)([.:[].*?)?: (.*)$/s);
   const id = m ? m[1] : null, where = m && m[2] ? m[2].replace(/^[.:]/, "").replace(/\[(\d+)\]/g, " #$1").replace(/\./g, " → ") : "", msg = m ? m[3] : e;
   const name = id ? prettyId(id).name : "A rule";
   const uk = msg.match(/unknown key '([^']+)' \(allowed: ([^)]*)\)/);
@@ -1454,23 +1505,26 @@ async function loadRules() {
     if (!ids.length) return;
     list.append(h(`<h2>${esc(title)}</h2>`));
     for (const id of ids) {
-      const failed = data.errors.some((e) => e.startsWith(id + ":") || e.startsWith(id + "."));
-      const pi = prettyId(id);
-      const b = h(`<button class="rule-item${ro ? " ro" : ""}${current && current.id === id ? " on" : ""}" title="${esc(id)}">${esc(pi.name)}${failed ? ' <span class="err">has a problem</span>' : ""}<small>${esc(id)}</small></button>`);
+      const pid = plainId(id);
+      const failed = data.errors.some((e) => e.startsWith(pid + ":") || e.startsWith(pid + ".") || e.startsWith(pid + "["));
+      const pi = prettyId(pid);
+      const b = h(`<button class="rule-item${ro ? " ro" : ""}${current && current.id === id ? " on" : ""}" title="${esc(pid)}">${esc(pi.name)}${failed ? ' <span class="err">has a problem</span>' : ""}<small>${esc(pid)}</small></button>`);
       b.onclick = () => openRule(id);
       list.append(b);
     }
   };
-  section("Made here", data.editor, false);
+  section("Named mobs", data.editor.filter((id) => id.startsWith("@")), false);
+  section("Made here", data.editor.filter((id) => !id.startsWith("@")), false);
   const groups = {};
   for (const e of data.on_disk || []) (groups[e.where] = groups[e.where] || []).push(e.id);
   for (const [where, ids] of Object.entries(groups)) section(where, ids, false);
   section("Read-only (zips and mods)", data.other, true);
   if (!data.editor.length && !data.other.length && !(data.on_disk || []).length) list.append(h(`<p class="hint" style="padding:0 8px">No rules yet. Type an id below and press New rule.</p>`));
+  const allIds = [...data.editor, ...data.other, ...(data.on_disk || []).map((e) => e.id)];
   for (const e of data.errors) {
     const fe = friendlyError(e);
     const box = h(`<div class="errors">${fe.html} </div>`);
-    if (fe.id) { const a = h(`<a>Open it</a>`); a.onclick = () => { tab = "json"; showAll = true; openRule(fe.id); }; box.append(a); }
+    if (fe.id) { const a = h(`<a>Open it</a>`); a.onclick = () => { tab = "json"; showAll = true; openRule(allIds.includes("@" + fe.id) ? "@" + fe.id : fe.id); }; box.append(a); }
     list.append(box);
   }
 }
@@ -1488,44 +1542,48 @@ async function openRule(id) {
 function showEditor() {
   $("bar").hidden = false;
   $("tabs").hidden = false;
-  $("ruleTitle").innerHTML = esc(get(["_editor", "title"]) || prettyId(current.id).name) + ` <small style="color:var(--muted);font:400 13px var(--ui)">${esc(current.id)}${current.readonly ? ", read-only" : current.where && current.where !== "editor pack" ? ", saves to " + esc(current.where) : ""}</small>`;
+  $("ruleTitle").innerHTML = esc(get(["_editor", "title"]) || prettyId(plainId(current.id)).name) + ` <small style="color:var(--muted);font:400 13px var(--ui)">${isMob() ? "named mob " : ""}${esc(plainId(current.id))}${current.readonly ? ", read-only" : current.where && current.where !== "editor pack" ? ", saves to " + esc(current.where) : ""}</small>`;
   $("unsaved").hidden = !dirty;
   $("deleteBtn").hidden = current.readonly;
   $("saveReloadBtn").textContent = current.readonly ? "Copy into editor" : "Apply";
   const tabs = $("tabs");
   tabs.innerHTML = "";
-  if (!showAll && tab !== "simple") tab = "simple";
-  for (const [k, l] of TABS) {
-    if (!showAll && k !== "simple") continue;
+  if ((!showAll && !isMob()) || !tabsFor().some(([k]) => k === tab)) tab = homeTab();
+  for (const [k, l] of tabsFor()) {
+    if (!showAll && !isMob() && k !== "simple") continue;
     const b = h(`<button class="${k === tab ? "on" : ""}">${esc(l)}</button>`);
     b.onclick = () => { tab = k; showEditor(); };
     tabs.append(b);
   }
   const tog = h(`<button class="more-tabs">${showAll ? "Hide extra settings" : "Show all settings"}</button>`);
   tog.onclick = () => { showAll = !showAll; try { localStorage.setItem("mr_all", showAll ? "1" : "0"); } catch {} showEditor(); };
-  tabs.append(tog);
+  if (!isMob()) tabs.append(tog);
   renderTab();
 }
+const validateUrl = () => "/api/validate" + (isMob() ? "?id=" + encodeURIComponent(current.id) : "");
 async function save(reload) {
   if (!current) return;
   if (current.readonly) {
-    const id = prompt("Id for your editable copy:", current.id.replace(/^[^:]+:/, "pack:"));
+    const id = prompt("Id for your editable copy:", plainId(current.id).replace(/^[^:]+:/, "pack:"));
     if (!id) return;
-    current = { id, rule: current.rule, readonly: false };
+    current = { id: (isMob() ? "@" : "") + id, rule: current.rule, readonly: false };
   }
   try {
-    await api("POST", "/api/validate", clean(R()));
+    await api("POST", validateUrl(), clean(R()));
   } catch (e) { toast("Not saved: " + e.message, true); return; }
   try {
-    const comp = current.rule._editor && current.rule._editor.amount ? amountCompanion() : null;
+    const comp = !isMob() && current.rule._editor && current.rule._editor.amount ? amountCompanion() : null;
     await api("PUT", "/api/rule?id=" + encodeURIComponent(current.id), clean(R()));
     const compId = current.id + "__amount";
-    if (comp) await api("PUT", "/api/rule?id=" + encodeURIComponent(compId), comp);
+    if (isMob()) { /* no spawn amount file */ }
+    else if (comp) await api("PUT", "/api/rule?id=" + encodeURIComponent(compId), comp);
     else await api("DELETE", "/api/rule?id=" + encodeURIComponent(compId)).catch(() => {});
     dirty = false;
     if (reload) {
       toast("Applying...");
       const r = await api("POST", "/api/reload");
+      const reg = await api("GET", "/api/registries");
+      REG.named_mobs = reg.named_mobs;
       toast(r.errors.length ? "Applied, but " + r.errors.length + " rule(s) have a problem; see the list." : "Applied. New spawns use it now.", r.errors.length > 0);
     } else toast("Saved " + current.id + ".");
     showEditor();
@@ -1687,16 +1745,27 @@ function startPanel() {
   setTimeout(() => nameIn.focus(), 50);
 }
 $("newBtn").onclick = startPanel;
+$("newMobBtn").onclick = () => {
+  if (!REG) return;
+  if (dirty && current && !confirm("Discard unsaved changes to " + plainId(current.id) + "?")) return;
+  const name = (prompt("Name of the new mob:", "Maze Zombie") || "").trim();
+  if (!name) return;
+  const taken = new Set([...document.querySelectorAll(".rule-item small")].map((x) => x.textContent));
+  let id = NS + ":" + slug(name), n = 2;
+  while (taken.has(id)) id = NS + ":" + slug(name) + "_" + n++;
+  current = { id: "@" + id, rule: { mob: "minecraft:zombie", name: { text: name } }, readonly: false };
+  dirty = true; tab = "mob"; showEditor(); preview();
+};
 $("saveReloadBtn").onclick = () => save(true);
 $("dupBtn").onclick = () => {
   if (!current) return;
-  const id = prompt("Id for the copy:", current.id.replace(/^[^:]+:/, (m) => (current.readonly ? "pack:" : m)) + "_copy");
+  const id = prompt("Id for the copy:", plainId(current.id).replace(/^[^:]+:/, (m) => (current.readonly ? "pack:" : m)) + "_copy");
   if (!id) return;
-  current = { id: id.toLowerCase(), rule: JSON.parse(JSON.stringify(current.rule)), readonly: false };
+  current = { id: (isMob() ? "@" : "") + id.toLowerCase(), rule: JSON.parse(JSON.stringify(current.rule)), readonly: false };
   dirty = true; showEditor(); preview(); toast("Copied. Save to keep it.");
 };
 $("deleteBtn").onclick = async () => {
-  if (!current || !confirm("Delete " + current.id + " and its biome spawn files?")) return;
+  if (!current || !confirm("Delete " + plainId(current.id) + (isMob() ? "? Mobs of it already in the world keep their changes but stop getting new ones." : " and its biome spawn files?"))) return;
   try { await api("DELETE", "/api/rule?id=" + encodeURIComponent(current.id)); toast("Deleted " + current.id + ". Reload to apply."); current = null; dirty = false; location.reload(); } catch (e) { toast(e.message, true); }
 };
 $("spawnBtn").onclick = async () => {

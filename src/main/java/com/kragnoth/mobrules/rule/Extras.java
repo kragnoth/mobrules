@@ -4,7 +4,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -13,7 +12,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.Mob;
@@ -37,14 +35,8 @@ import org.jspecify.annotations.Nullable;
 public final class Extras {
     private Extras() {}
 
-    static EntityType<?> mobType(String id, String path) {
-        Optional<EntityType<?>> t = BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(id));
-        if (t.isEmpty()) throw new RuleException(path, "unknown mob '" + id + "'");
-        return t.get();
-    }
-
     /** Spawns helpers around a mob (minions on death, reinforcements when hurt). */
-    public record Summon(@Nullable EntityType<?> type, NumberSpec count, double chance, @Nullable String rule) {
+    public record Summon(@Nullable MobRef mob, NumberSpec count, double chance, @Nullable String rule) {
         static List<Summon> parseList(@Nullable JsonElement e, String path) {
             List<Summon> out = new ArrayList<>();
             int i = 0;
@@ -54,7 +46,7 @@ public final class Extras {
                 if (x.isJsonPrimitive()) o.add("mob", x);
                 Json.checkKeys(o, p, Set.of("mob", "count", "chance", "rule"));
                 String id = Json.string(o, "mob", p);
-                out.add(new Summon(id == null ? null : mobType(id, p + ".mob"),
+                out.add(new Summon(id == null ? null : MobRef.parse(id, p + ".mob"),
                         o.has("count") ? NumberSpec.parse(o.get("count"), p + ".count") : NumberSpec.constant(1),
                         Json.number(o, "chance", 1, p), Json.string(o, "rule", p)));
             }
@@ -63,14 +55,11 @@ public final class Extras {
 
         public void spawn(Mob origin, ServerLevel level, MobContext c) {
             if (chance < 1 && c.random.nextDouble() >= chance) return;
-            EntityType<?> t = type != null ? type : origin.getType();
+            MobRef ref = mob != null ? mob : new MobRef(origin.getType(), NamedMob.idOf(origin));
             int n = Math.max(0, Math.min(16, count.evalInt(c)));
             for (int i = 0; i < n; i++) {
-                Entity e = t.create(level, EntitySpawnReason.MOB_SUMMONED);
-                if (!(e instanceof Mob m)) {
-                    if (e != null) e.discard();
-                    return;
-                }
+                Mob m = ref.create(level, EntitySpawnReason.MOB_SUMMONED);
+                if (m == null) return;
                 double x = origin.getX() + (c.random.nextDouble() - 0.5) * 3, z = origin.getZ() + (c.random.nextDouble() - 0.5) * 3;
                 m.snapTo(x, origin.getY(), z, c.random.nextFloat() * 360f, 0f);
                 EventHooks.finalizeMobSpawn(m, level, c.difficulty(), EntitySpawnReason.MOB_SUMMONED, null);

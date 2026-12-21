@@ -42,7 +42,7 @@ public final class Matcher<T> {
         return m;
     }
 
-    private boolean hasPositives() {
+    boolean hasPositives() {
         return !ids.isEmpty() || !tags.isEmpty() || !namespaces.isEmpty();
     }
 

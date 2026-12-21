@@ -1,0 +1,1 @@
+{ "conditions": { "mobs": ["minecraft:zombie", "minecraft:skeleton"], "any_of": [ { "has_tags": "mobrules.mob.mobrules_qa:maze_zombie" }, { "has_tags": "mobrules.mob.mobrules_qa:open_skeleton" } ] }, "add_tags": ["qa_other_rule"], "attributes": { "max_health": { "set": 99 } } }

@@ -1,0 +1,1 @@
+{ "conditions": { "mobs": "minecraft:zombie", "events": "mobrules_qa:maze_night" }, "spawn": { "block": true } }

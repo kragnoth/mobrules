@@ -1,0 +1,11 @@
+{
+  "_comment": "A named mob: fast, starved miners that live in mineshafts. Try /mobrules mob egg \"examples:mine_ghoul\"",
+  "mob": "minecraft:husk",
+  "name": { "text": "Mine Ghoul", "color": "gray" },
+  "attributes": { "max_health": { "set": 26 }, "movement_speed": { "multiply": 1.2 } },
+  "equipment": { "clear": true, "mainhand": "minecraft:iron_pickaxe" },
+  "spawns": [
+    { "structures": "minecraft:mineshaft", "weight": 60, "group": [1, 3] },
+    { "structures": "minecraft:mineshaft_mesa", "weight": 60, "group": [1, 3] }
+  ]
+}

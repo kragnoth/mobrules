@@ -1,0 +1,3 @@
+{ "mob": "minecraft:zombie", "name": "Maze Zombie", "attributes": { "max_health": { "set": 33 } }, "add_tags": ["qa_is_maze"], "variant": { "baby_chance": 0 },
+  "equipment": { "clear": true, "mainhand": "minecraft:golden_sword" },
+  "spawns": [ { "events": "mobrules_qa:maze_night", "height": { "max": 150 }, "weight": 40, "group": [1, 2], "exclusive": true } ] }

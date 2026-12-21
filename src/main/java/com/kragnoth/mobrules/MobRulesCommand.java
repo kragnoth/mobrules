@@ -56,6 +56,19 @@ public final class MobRulesCommand {
                                                         EntityArgument.getPlayer(c, "player"),
                                                         net.minecraft.commands.arguments.coordinates.Vec3Argument.getVec3(c, "pos"),
                                                         StringArgumentType.getString(c, "tag")))))))
+                .then(Commands.literal("mob")
+                        .then(Commands.literal("list").executes(NamedMobCommands::list))
+                        .then(Commands.literal("summon").then(NamedMobCommands.id()
+                                .executes(c -> NamedMobCommands.summon(c, c.getSource().getPosition()))
+                                .then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.Vec3Argument.vec3())
+                                        .executes(c -> NamedMobCommands.summon(c, net.minecraft.commands.arguments.coordinates.Vec3Argument.getVec3(c, "pos"))))))
+                        .then(Commands.literal("egg").then(NamedMobCommands.id()
+                                .executes(c -> NamedMobCommands.egg(c, c.getSource().getPlayerOrException()))
+                                .then(Commands.argument("player", EntityArgument.player())
+                                        .executes(c -> NamedMobCommands.egg(c, EntityArgument.getPlayer(c, "player"))))))
+                        .then(Commands.literal("spawner").then(NamedMobCommands.id()
+                                .then(Commands.argument("pos", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
+                                        .executes(c -> NamedMobCommands.spawner(c, net.minecraft.commands.arguments.coordinates.BlockPosArgument.getLoadedBlockPos(c, "pos")))))))
                 .then(Commands.literal("recheck")
                         .then(Commands.argument("targets", EntityArgument.entities())
                                 .executes(c -> recheck(c, EntityArgument.getEntities(c, "targets"))))));

@@ -32,9 +32,10 @@ public final class Conditions {
     private static final Set<String> KEYS = Set.of("mobs", "categories", "hostile", "baby", "dimensions", "biomes",
             "structures", "height", "light", "sees_sky", "weather", "time", "moon_phases", "day", "difficulty",
             "local_difficulty", "distance_from_spawn", "spawn_types", "chance", "has_tags", "lacks_tags",
-            "any_of", "none_of", "near_blocks", "events");
+            "any_of", "none_of", "near_blocks", "events", "named_mobs");
 
     @Nullable private Matcher<EntityType<?>> mobs;
+    @Nullable private Matcher<EntityType<?>> namedMobs;
     @Nullable private Set<String> categories;
     @Nullable private Boolean hostile, baby, seesSky;
     @Nullable private Matcher<Level> dimensions;
@@ -58,6 +59,7 @@ public final class Conditions {
         JsonObject o = Json.object(e, path);
         Json.checkKeys(o, path, KEYS);
         if (o.has("mobs")) c.mobs = Matcher.parse(o.get("mobs"), Registries.ENTITY_TYPE, path + ".mobs");
+        if (o.has("named_mobs")) c.namedMobs = Matcher.parse(o.get("named_mobs"), Registries.ENTITY_TYPE, path + ".named_mobs");
         if (o.has("categories")) c.categories = lower(Json.strings(o.get("categories"), path + ".categories"));
         c.hostile = Json.bool(o, "hostile", path);
         c.baby = Json.bool(o, "baby", path);
@@ -160,9 +162,18 @@ public final class Conditions {
         return categories == null || categories.contains(type.getCategory().getName());
     }
 
+    /** Does this rule pick named mobs on purpose? */
+    public boolean picksNamed() {
+        return namedMobs != null;
+    }
+
     /** Cheap identity checks only (used to skip rules quickly). */
     public boolean testMob(MobContext c) {
         if (!couldMatch(c.mob.getType())) return false;
+        if (namedMobs != null) {
+            var named = NamedMob.idOf(c.mob);
+            if (named == null ? namedMobs.hasPositives() : !namedMobs.matchesId(named)) return false;
+        }
         if (hostile != null && (c.mob instanceof Enemy) != hostile) return false;
         if (baby != null && c.mob.isBaby() != baby) return false;
         for (String t : hasTags) if (!c.mob.entityTags().contains(t)) return false;
@@ -172,7 +183,11 @@ public final class Conditions {
 
     /** Could a mob here pass, going by place and time alone? Lets spawners skip a spot before building a mob for it. */
     public boolean testPlace(ServerLevel level, BlockPos pos) {
-        return quickPlace(level, pos) && slowPlace(level, pos);
+        if (!quickPlace(level, pos)) return false;
+        if (day != null && !day.test(level.getOverworldClockTime() / 24000L)) return false;
+        if (localDifficulty != null && !localDifficulty.test(level.getCurrentDifficultyAt(pos).getEffectiveDifficulty())) return false;
+        if (distance != null && !distance.test(MobContext.distanceFromSpawn(level, pos))) return false;
+        return slowPlace(level, pos);
     }
 
     private boolean quickPlace(ServerLevel level, BlockPos pos) {

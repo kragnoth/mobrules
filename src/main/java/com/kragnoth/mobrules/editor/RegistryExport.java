@@ -73,6 +73,15 @@ final class RegistryExport {
             mobs.add(o);
         }
         out.add("mobs", mobs);
+        JsonArray named = new JsonArray();
+        com.kragnoth.mobrules.RuleManager.mobs().values().stream().sorted(java.util.Comparator.comparing(m -> m.id().toString())).forEach(m -> {
+            JsonObject o = new JsonObject();
+            o.addProperty("id", m.id().toString());
+            o.addProperty("name", m.title());
+            o.addProperty("base", BuiltInRegistries.ENTITY_TYPE.getKey(m.type()).toString());
+            named.add(o);
+        });
+        out.add("named_mobs", named);
 
         JsonArray items = new JsonArray();
         for (Item item : BuiltInRegistries.ITEM) {

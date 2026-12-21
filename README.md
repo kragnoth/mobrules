@@ -4,7 +4,7 @@ Datapack JSON rules for modpack makers. Each rule picks mobs by what, where, whe
 spawned, then changes them: any attribute (with scaling), gear, effects, flags, riders, combat,
 targeting, griefing, drops, XP and boss bars.
 
-Mob Rules is server side only; clients don't need it.
+Mob Rules is server side only; clients don't need it. The one exception is the doppelganger mob, which clients can only show with the mod installed.
 
 Inspired by [In Control](https://github.com/McJtyMods/InControl) by McJty.
 
@@ -42,6 +42,29 @@ Inspired by [In Control](https://github.com/McJtyMods/InControl) by McJty.
 Keys starting with `_` are ignored, so `"_comment"` works. Any other unknown key is an error,
 which catches typos.
 
+## Named mobs
+
+A named mob is a custom mob with its own id, defined once and used anywhere. It goes in
+`data/<ns>/mobrules_mobs/<name>.json`:
+
+```json
+{ "mob": "minecraft:zombie", "name": "Maze Zombie",
+  "attributes": { "max_health": { "set": 40 } },
+  "equipment": { "mainhand": "minecraft:iron_axe" },
+  "spawns": [ { "structures": "minecraft:stronghold", "weight": 60, "group": [1, 3] } ] }
+```
+
+- Underneath it is a normal mob with the scoreboard tag `mobrules.mob.<ns>:<name>`, so clients need nothing extra.
+- Everything a rule can do to a mob works here too. `conditions`, `priority`, `group`, `stop`, `spawn` and `spawner` don't.
+- `spawns` puts it on the game's own spawn list, so light, distance and mob caps work as usual. Each entry takes
+  `weight` (default 50; zombies have 95 in most biomes), `group`, `exclusive` (nothing else of its category spawns there)
+  and any condition about the place or time: `structures`, `biomes`, `dimensions`, `height`, `time`, `events`, `near_blocks`...
+- Its id works as the mob in `spawner`, `rider`, `reinforcements`, `summon` and minion abilities.
+- Ordinary rules leave it alone, including `spawn.block` on its base mob. Set `"other_rules": true` to let them in (its own
+  file still wins), or pick it in one rule with the condition `"named_mobs": "pack:maze_zombie"`.
+- `/mobrules mob egg|spawner|summon` give you a spawn egg, place a spawner block, or spawn it. The tag is saved in structure
+  files, so a mob or spawner saved into your own structure stays this mob.
+
 ## Numbers
 
 Anywhere a number goes, you can use:
@@ -59,6 +82,7 @@ All present conditions must pass.
 | Key | Example |
 |---|---|
 | `mobs` | `["minecraft:zombie", "#minecraft:skeletons", "alexscaves:*", "!minecraft:husk"]` |
+| `named_mobs` | `"pack:maze_zombie"` or a list; ordinary rules skip named mobs without this |
 | `categories` | `["monster", "creature", "ambient", "water_creature", ...]` |
 | `hostile`, `baby`, `sees_sky` | `true` / `false` |
 | `dimensions` | `"minecraft:the_nether"` |
@@ -314,6 +338,10 @@ Events go in `data/<ns>/mobrules_events/<name>.json`:
 | `/mobrules inspect <targets>` | rules a mob got, its health, spawn type, and every attribute change |
 | `/mobrules apply "<rule id>" <targets>` | applies one rule now, ignoring its conditions (for testing) |
 | `/mobrules recheck <targets>` | runs all rules against the mobs again |
+| `/mobrules mob list` | named mobs |
+| `/mobrules mob summon "<id>" [pos]` | spawns a named mob |
+| `/mobrules mob egg "<id>"` | gives you its spawn egg |
+| `/mobrules mob spawner "<id>" <pos>` | places a spawner block for it |
 | `/mobrules doppelganger <player> [pos] [tag]` | spawns a copy of the player (see Doppelganger) |
 
 ## Doppelganger
@@ -338,6 +366,7 @@ match only one arena's copies with `"has_tags": ["<tag>"]`. It is named "<player
 - zombie nemeses
 - a Blood Moon event
 - a Spider Matriarch boss with abilities
+- a named mob, the Mine Ghoul, that lives in mineshafts
 - a deliberately broken rule that shows the error reporting
 
 Copy the folder into `world/datapacks/`.

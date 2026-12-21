@@ -5,19 +5,15 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
@@ -54,6 +50,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Spawner {
     public final EntityType<?> mob;
+    /** The same mob, by name if it has one. */
+    private final MobRef ref;
     int interval = 600, attempts = 2, verticalRange = 24, maxNearby = 3;
     boolean persistent;
     /** Off: the rule is only for the mobs this spawner makes. */
@@ -65,8 +63,9 @@ public final class Spawner {
     /** Only players with all of these scoreboard tags (and none of lacksTags) get spawns. */
     java.util.List<String> playerHasTags = java.util.List.of(), playerLacksTags = java.util.List.of();
 
-    private Spawner(EntityType<?> mob) {
-        this.mob = mob;
+    private Spawner(MobRef ref) {
+        this.ref = ref;
+        this.mob = ref.type();
     }
 
     public static Spawner parse(JsonElement e, String path) {
@@ -75,9 +74,7 @@ public final class Spawner {
                 "max_nearby", "placement", "vanilla_checks", "persistent", "players", "apply_to_others"));
         String id = Json.string(o, "mob", path);
         if (id == null) throw new RuleException(path, "needs \"mob\"");
-        Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(id));
-        if (type.isEmpty()) throw new RuleException(path + ".mob", "unknown mob '" + id + "'");
-        Spawner s = new Spawner(type.get());
+        Spawner s = new Spawner(MobRef.parse(id, path + ".mob"));
         s.interval = Math.max(20, (int) Json.number(o, "interval", 600, path));
         s.attempts = Math.max(1, Math.min(16, (int) Json.number(o, "attempts", 2, path)));
         s.persistent = Json.bool(o, "persistent", false, path);
@@ -128,7 +125,7 @@ public final class Spawner {
             BlockPos at = pickSpot(level, x, z, (int) Math.floor(player.getY()), r);
             if (at == null) continue;
             if (level.getNearestPlayer(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, minDist, false) != null) continue;
-            if (maxNearby >= 0 && atLeast(level, new AABB(at).inflate(nearbyRadius), maxNearby, m -> m.getType() == mob)) return;
+            if (maxNearby >= 0 && atLeast(level, new AABB(at).inflate(nearbyRadius), maxNearby, ref::is)) return;
             if (!rule.conditions.testPlace(level, at)) continue;
             if (vanillaChecks && !SpawnPlacements.checkSpawnRules(mob, level, EntitySpawnReason.NATURAL, at, r)) continue;
             spawnGroup(level, at, rule, r);
@@ -143,11 +140,8 @@ public final class Spawner {
                 at = first.offset(r.nextInt(5) - 2, 0, r.nextInt(5) - 2);
                 if (!isFloor(level, at) || !hasRoom(level, at)) continue;
             }
-            Entity e = mob.create(level, EntitySpawnReason.NATURAL);
-            if (!(e instanceof Mob m)) {
-                if (e != null) e.discard();
-                return;
-            }
+            Mob m = ref.create(level, EntitySpawnReason.NATURAL);
+            if (m == null) return;
             m.snapTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, r.nextFloat() * 360f, 0f);
             if (vanillaChecks && !m.checkSpawnRules(level, EntitySpawnReason.NATURAL)) {
                 m.discard();

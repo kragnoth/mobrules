@@ -1,0 +1,1 @@
+{ "conditions": { "has_tags": "qa_named_refs" }, "rider": { "mob": "mobrules_qa:open_skeleton" }, "on_death": { "summon": [ { "mob": "mobrules_qa:maze_zombie", "count": 2 } ] } }

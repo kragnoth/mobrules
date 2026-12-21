@@ -2,12 +2,15 @@ package com.kragnoth.mobrules.qa;
 
 import com.google.gson.JsonParser;
 import com.kragnoth.mobrules.MobRulesAttachments;
+import com.kragnoth.mobrules.NamedMobCommands;
 import com.kragnoth.mobrules.RuleEngine;
 import com.kragnoth.mobrules.RuleManager;
 import com.kragnoth.mobrules.WorldEvents;
 import com.kragnoth.mobrules.entity.Doppelganger;
 import com.kragnoth.mobrules.entity.MobRulesEntities;
 import com.kragnoth.mobrules.rule.MobNbt;
+import com.kragnoth.mobrules.rule.MobRef;
+import com.kragnoth.mobrules.rule.NamedMob;
 import com.kragnoth.mobrules.rule.Rule;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
@@ -147,6 +150,7 @@ final class QaSuite {
         });
         rules();
         spawning();
+        named();
         events();
         timings();
     }
@@ -171,7 +175,7 @@ final class QaSuite {
             List<String> bad = new ArrayList<>();
             Path root = Path.of(System.getProperty("mobrules.qa.examples"));
             try (var files = Files.walk(root)) {
-                for (Path f : files.filter(p -> p.toString().endsWith(".json") && !root.relativize(p).toString().contains("mobrules_events")).toList()) {
+                for (Path f : files.filter(p -> p.toString().endsWith(".json") && !root.relativize(p).toString().matches(".*mobrules_(events|mobs).*")).toList()) {
                     try {
                         Rule.parseAll(Identifier.parse("examples:x"), JsonParser.parseString(Files.readString(f)), server.registryAccess());
                         ok++;
@@ -250,7 +254,7 @@ final class QaSuite {
         step(3, "reload", () -> server.reloadResources(server.getPackRepository().getSelectedIds()).join());
         step(2, "after reload", () -> {
             stats.setHealth(5);
-            check("rules work on after /reload", RuleEngine.rulesOf(stats).size() == 1 && RuleManager.errors().isEmpty(), RuleEngine.rulesOf(stats).size());
+            check("rules work on after /reload", RuleEngine.rulesOf(stats).size() == 1 && RuleManager.errors().isEmpty() && RuleManager.mobs().size() == 2, RuleEngine.rulesOf(stats).size());
         });
         step(12, "after reload", () -> {
             check("ticking continues after /reload", stats.getHealth() >= 7, stats.getHealth());
@@ -358,6 +362,112 @@ final class QaSuite {
             }
             check("vanilla natural spawns get rules (" + marked + "/" + monsters + ")", monsters > 5 && marked == monsters, un);
             clear();
+            player.teleportTo(base.getX() + 0.5, Y + 1, base.getZ() + 0.5);
+        });
+    }
+
+    // ------------------------------------------------------------------ named mobs
+
+    private static final Identifier MAZE = Identifier.parse("mobrules_qa:maze_zombie");
+
+    private boolean isMaze(Mob m) {
+        return m.getType() == EntityType.ZOMBIE && MAZE.equals(NamedMob.idOf(m)) && m.getMaxHealth() == 33 && m.getName().getString().equals("Maze Zombie")
+                && m.getMainHandItem().is(Items.GOLDEN_SWORD) && m.entityTags().contains("qa_is_maze") && m.entityTags().contains("qa_picked")
+                && !m.entityTags().contains("qa_other_rule") && m.getData(MobRulesAttachments.APPLIED).contains("mobrules_qa:maze_zombie");
+    }
+
+    private List<Mob> mobs(EntityType<?> type) {
+        List<Mob> out = new ArrayList<>();
+        for (Entity e : level.getAllEntities()) if (e.getType() == type && e instanceof Mob m && m.isAlive() && m.getY() > Y - 10) out.add(m);
+        return out;
+    }
+
+    private String parseError(String json) {
+        try {
+            NamedMob.parse(Identifier.parse("t:t"), JsonParser.parseString(json), server.registryAccess());
+            return "none";
+        } catch (Exception ex) {
+            return ex.getMessage();
+        }
+    }
+
+    private void named() {
+        step(2, "named mobs", () -> {
+            check("named mobs load", RuleManager.mobs().size() == 2 && RuleManager.errors().isEmpty(), RuleManager.mobs().keySet() + " " + RuleManager.errors());
+            try {
+                Identifier ghoul = Identifier.parse("examples:mine_ghoul");
+                String json = java.nio.file.Files.readString(java.nio.file.Path.of("../examples/mobrules_examples/data/examples/mobrules_mobs/mine_ghoul.json"));
+                check("example named mob", NamedMob.parse(ghoul, JsonParser.parseString(json), server.registryAccess()).spawns().size() == 2, "");
+            } catch (Exception ex) {
+                check("example named mob", false, ex);
+            }
+            check("clear errors", parseError("{}").contains("needs \"mob\"") && parseError("{\"mob\":\"minecraft:arrow\"}").contains("is not a mob")
+                    && parseError("{\"mob\":\"minecraft:zombie\",\"conditions\":{}}").contains("spawns") && parseError("{\"mob\":\"minecraft:zombie\",\"spawns\":[{\"chance\":1}]}").contains("chance"),
+                    parseError("{\"mob\":\"minecraft:zombie\",\"spawns\":[{\"chance\":1}]}"));
+            Mob m = NamedMobCommands.spawn(RuleManager.mobs().get(MAZE), level, new net.minecraft.world.phys.Vec3(base.getX() + 5.5, Y + 1, base.getZ() + 5.5), 0);
+            check("summon command", m != null && isMaze(m), m == null ? "null" : MobNbt.save(m));
+            clear();
+            EntityType.ZOMBIE.spawn(level, NamedMobCommands.eggOf(RuleManager.mobs().get(MAZE)), player, base.offset(5, 1, 5), EntitySpawnReason.SPAWN_ITEM_USE, false, false);
+            Mob sk = new MobRef(EntityType.SKELETON, Identifier.parse("mobrules_qa:open_skeleton")).create(level, EntitySpawnReason.COMMAND);
+            sk.snapTo(base.getX() - 5.5, Y + 1, base.getZ() + 5.5, 0, 0);
+            level.addFreshEntity(sk);
+            fighter = spawn(EntityType.ZOMBIE, 0, 9, "qa_named_refs");
+            fighter.setNoAi(true);
+        });
+        step(4, "named mobs", () -> {
+            List<Mob> z = mobs(EntityType.ZOMBIE);
+            z.remove(fighter);
+            check("spawn egg", z.size() == 1 && isMaze(z.get(0)), z);
+            check("rider by name", fighter.getFirstPassenger() instanceof Mob r && r.entityTags().contains("mobrules.mob.mobrules_qa:open_skeleton") && r.getMaxHealth() == 27, fighter.getPassengers());
+            check("other_rules lets rules in, but its own file wins", mobs(EntityType.SKELETON).stream().allMatch(s -> s.entityTags().contains("qa_other_rule") && s.getMaxHealth() == 27), mobs(EntityType.SKELETON));
+            var saved = MobNbt.save(z.get(0));
+            saved.putString("id", "minecraft:zombie");
+            z.forEach(Entity::discard);
+            Entity back = EntityType.loadEntityRecursive(saved, level, EntitySpawnReason.LOAD, e -> e);
+            level.addFreshEntity(back);
+            check("save and load", back instanceof Mob b && isMaze(b), saved);
+            back.discard();
+            try {
+                var build = Class.forName("com.kragnoth.mobrules.editor.RegistryExport").getDeclaredMethod("build", net.minecraft.server.MinecraftServer.class);
+                build.setAccessible(true);
+                Object o = build.invoke(null, server);
+                java.nio.file.Files.writeString(java.nio.file.Path.of("registries.json"), o.toString());
+                check("editor lists named mobs", o.toString().contains("\"base\":\"minecraft:zombie\""), "");
+            } catch (Exception ex) {
+                check("editor lists named mobs", false, ex);
+            }
+            fighter.hurtServer(level, level.damageSources().playerAttack(player), 1000);
+        });
+        step(4, "named mobs", () -> {
+            List<Mob> z = mobs(EntityType.ZOMBIE);
+            check("summon by name", z.size() == 2 && z.stream().allMatch(this::isMaze), z);
+            clear();
+            setTime(18000);
+            NamedMobCommands.placeSpawner(RuleManager.mobs().get(MAZE), level, base.offset(8, 1, 8));
+        });
+        step(300, "named mobs", () -> {
+            List<Mob> z = mobs(EntityType.ZOMBIE);
+            check("spawner block", !z.isEmpty() && z.stream().allMatch(this::isMaze), z);
+            level.removeBlock(base.offset(8, 1, 8), false);
+            clear();
+            WorldEvents.start(level, WorldEvents.defs().get("mobrules_qa:maze_night"));
+            BlockPos ground = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, base.offset(40, 0, 40));
+            player.teleportTo(ground.getX() + 0.5, ground.getY() + 1, ground.getZ() + 0.5);
+            setTime(18000);
+        });
+        step(600, "named mobs", () -> {
+            int maze = 0, bad = 0, other = 0;
+            for (Entity e : level.getAllEntities()) {
+                if (!(e instanceof Mob m) || m.getType().getCategory() != net.minecraft.world.entity.MobCategory.MONSTER || m.getY() > 150 || m.getSpawnType() != EntitySpawnReason.NATURAL) continue;
+                if (m.getType() != EntityType.ZOMBIE || NamedMob.idOf(m) == null) other++;
+                else if (isMaze(m)) maze++;
+                else bad++;
+            }
+            check("natural spawns through vanilla's list (" + maze + ")", maze > 5 && bad == 0, maze + " good, " + bad + " bad");
+            check("exclusive keeps other monsters out; a zombie block doesn't touch it", other == 0, other);
+            WorldEvents.stop(level, "mobrules_qa:maze_night");
+            clear();
+            setTime(6000);
             player.teleportTo(base.getX() + 0.5, Y + 1, base.getZ() + 0.5);
         });
     }

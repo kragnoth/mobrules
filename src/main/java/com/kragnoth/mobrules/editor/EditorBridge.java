@@ -11,6 +11,7 @@ import com.kragnoth.mobrules.RuleEngine;
 import com.kragnoth.mobrules.RuleManager;
 import com.kragnoth.mobrules.rule.MobContext;
 import com.kragnoth.mobrules.rule.MobNbt;
+import com.kragnoth.mobrules.rule.NamedMob;
 import com.kragnoth.mobrules.rule.Rule;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -110,7 +111,8 @@ public final class EditorBridge {
                 case "GET /api/rule" -> getRule(server, r.q("id", ""));
                 case "PUT /api/rule" -> putRule(server, r.q("id", ""), r.bodyText());
                 case "DELETE /api/rule" -> deleteRule(server, r.q("id", ""));
-                case "POST /api/validate" -> validate(server, r.bodyText());
+                case "POST /api/validate" -> validate(server, r.q("id", "mobrules_editor:validate"), r.bodyText());
+                case "POST /api/egg" -> egg(mc, server, r.q("id", ""));
                 case "POST /api/reload" -> reload(server);
                 case "POST /api/preview" -> preview(mc, server, r);
                 case "POST /api/spawn" -> spawn(mc, server, r);
@@ -179,6 +181,22 @@ public final class EditorBridge {
         return server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(PACK);
     }
 
+    /** A file the editor works on: a rule, or a named mob, whose id has "@" in front in the editor's requests. */
+    private record Doc(Identifier id, boolean mob) {
+        static Doc of(String s) {
+            return s.startsWith("@") ? new Doc(ruleId(s.substring(1)), true) : new Doc(ruleId(s), false);
+        }
+
+        String folder() {
+            return mob ? "mobrules_mobs" : "mobrules";
+        }
+
+        @Override
+        public String toString() {
+            return (mob ? "@" : "") + id;
+        }
+    }
+
     private static Identifier ruleId(String id) {
         Identifier rl = Identifier.tryParse(id);
         if (rl == null || rl.getPath().isEmpty() || rl.getPath().contains("..") || rl.getPath().startsWith("/") || rl.getPath().endsWith("/")) {
@@ -191,12 +209,8 @@ public final class EditorBridge {
         return packDir(server).resolve("data");
     }
 
-    private static Path ruleFile(Path dataRoot, Identifier id) {
-        return dataRoot.resolve(id.getNamespace()).resolve("mobrules").resolve(id.getPath() + ".json");
-    }
-
-    private static Path ruleFile(MinecraftServer server, Identifier id) {
-        return ruleFile(editorData(server), id);
+    private static Path ruleFile(Path dataRoot, Doc d) {
+        return dataRoot.resolve(d.id.getNamespace()).resolve(d.folder()).resolve(d.id.getPath() + ".json");
     }
 
     private static Path modifierFile(Path dataRoot, Identifier id, String suffix) {
@@ -226,7 +240,7 @@ public final class EditorBridge {
 
     /** The folder a rule's file lives in, if it is editable on disk. */
     @org.jspecify.annotations.Nullable
-    private static Path rootOf(MinecraftServer server, Identifier id) {
+    private static Path rootOf(MinecraftServer server, Doc id) {
         for (Path root : dataRoots(server)) if (Files.exists(ruleFile(root, id))) return root;
         return null;
     }
@@ -252,32 +266,37 @@ public final class EditorBridge {
         }
     }
 
-    private static MiniHttp.Response listRules(MinecraftServer server) throws IOException {
-        JsonObject o = new JsonObject();
-        JsonArray editor = new JsonArray();
-        Path data = packDir(server).resolve("data");
-        List<String> editorIds = new ArrayList<>();
-        if (Files.isDirectory(data)) {
-            try (Stream<Path> nss = Files.list(data)) {
-                for (Path ns : nss.toList()) {
-                    Path rules = ns.resolve("mobrules");
-                    if (!Files.isDirectory(rules)) continue;
-                    try (Stream<Path> files = Files.walk(rules)) {
-                        for (Path f : files.filter(p -> p.toString().endsWith(".json")).toList()) {
-                            String rel = rules.relativize(f).toString().replace('\\', '/');
-                            editorIds.add(ns.getFileName() + ":" + rel.substring(0, rel.length() - 5));
+    /** Every rule and named mob file under a data folder. */
+    private static List<String> docsIn(Path data) throws IOException {
+        List<String> out = new ArrayList<>();
+        if (!Files.isDirectory(data)) return out;
+        try (Stream<Path> nss = Files.list(data)) {
+            for (Path ns : nss.toList()) {
+                for (boolean mob : new boolean[]{false, true}) {
+                    Path dir = ns.resolve(mob ? "mobrules_mobs" : "mobrules");
+                    if (!Files.isDirectory(dir)) continue;
+                    try (Stream<Path> files = Files.walk(dir)) {
+                        for (Path f : files.filter(x -> x.toString().endsWith(".json")).toList()) {
+                            String rel = dir.relativize(f).toString().replace('\\', '/');
+                            out.add((mob ? "@" : "") + ns.getFileName() + ":" + rel.substring(0, rel.length() - 5));
                         }
                     }
                 }
             }
         }
+        return out;
+    }
+
+    private static MiniHttp.Response listRules(MinecraftServer server) throws IOException {
+        JsonObject o = new JsonObject();
+        JsonArray editor = new JsonArray();
+        List<String> editorIds = docsIn(editorData(server));
         editorIds.sort(null);
         editorIds.forEach(editor::add);
         o.add("editor", editor);
         JsonArray onDisk = new JsonArray(), other = new JsonArray();
         for (String sid : RuleManager.sourceIds().stream().filter(id -> !editorIds.contains(id)).sorted().toList()) {
-            Identifier rl = Identifier.tryParse(sid);
-            Path root = rl == null ? null : rootOf(server, rl);
+            Path root = rootOf(server, Doc.of(sid));
             if (root != null) {
                 JsonObject e = new JsonObject();
                 e.addProperty("id", sid);
@@ -285,28 +304,17 @@ public final class EditorBridge {
                 onDisk.add(e);
             } else other.add(sid);
         }
-        // also list rule files sitting in those folders that are not loaded (yet, or because of an error)
+        // also list files sitting in those folders that are not loaded (yet, or because of an error)
         java.util.Set<String> listed = new java.util.HashSet<>(editorIds);
         onDisk.forEach(e -> listed.add(e.getAsJsonObject().get("id").getAsString()));
         for (Path root : dataRoots(server)) {
-            if (root.equals(editorData(server)) || !Files.isDirectory(root)) continue;
-            try (Stream<Path> nss = Files.list(root)) {
-                for (Path ns : nss.toList()) {
-                    Path rules = ns.resolve("mobrules");
-                    if (!Files.isDirectory(rules)) continue;
-                    try (Stream<Path> files = Files.walk(rules)) {
-                        for (Path f : files.filter(x -> x.toString().endsWith(".json")).toList()) {
-                            String rel = rules.relativize(f).toString().replace('\\', '/');
-                            String fid = ns.getFileName() + ":" + rel.substring(0, rel.length() - 5);
-                            if (listed.add(fid)) {
-                                JsonObject e = new JsonObject();
-                                e.addProperty("id", fid);
-                                e.addProperty("where", label(server, root) + " (not loaded)");
-                                onDisk.add(e);
-                            }
-                        }
-                    }
-                }
+            if (root.equals(editorData(server))) continue;
+            for (String fid : docsIn(root)) {
+                if (!listed.add(fid)) continue;
+                JsonObject e = new JsonObject();
+                e.addProperty("id", fid);
+                e.addProperty("where", label(server, root) + " (not loaded)");
+                onDisk.add(e);
             }
         }
         o.add("on_disk", onDisk);
@@ -321,7 +329,7 @@ public final class EditorBridge {
     }
 
     private static MiniHttp.Response getRule(MinecraftServer server, String idStr) throws IOException {
-        Identifier id = ruleId(idStr);
+        Doc id = Doc.of(idStr);
         Path root = rootOf(server, id);
         JsonObject o = new JsonObject();
         if (root != null) {
@@ -338,7 +346,7 @@ public final class EditorBridge {
     }
 
     private static MiniHttp.Response putRule(MinecraftServer server, String idStr, String body) throws IOException {
-        Identifier id = ruleId(idStr);
+        Doc id = Doc.of(idStr);
         JsonElement json = JsonParser.parseString(body);
         if (!json.isJsonObject()) throw new BadRequest("rule must be a JSON object");
         ensurePack(server);
@@ -347,8 +355,10 @@ public final class EditorBridge {
         Path f = ruleFile(root, id);
         Files.createDirectories(f.getParent());
         Files.writeString(f, GSON.toJson(json) + "\n", StandardCharsets.UTF_8);
-        writeBiomeModifiers(root, id, json.getAsJsonObject());
-        writeStructureSpawns(server, root, json.getAsJsonObject());
+        if (!id.mob) {
+            writeBiomeModifiers(root, id.id, json.getAsJsonObject());
+            writeStructureSpawns(server, root, json.getAsJsonObject());
+        }
         JsonObject o = new JsonObject();
         o.addProperty("saved", f.toString());
         o.addProperty("biome_modifiers_changed", true);
@@ -450,12 +460,14 @@ public final class EditorBridge {
     }
 
     private static MiniHttp.Response deleteRule(MinecraftServer server, String idStr) throws IOException {
-        Identifier id = ruleId(idStr);
+        Doc id = Doc.of(idStr);
         Path root = rootOf(server, id);
         if (root == null) root = editorData(server);
         boolean any = Files.deleteIfExists(ruleFile(root, id));
-        any |= Files.deleteIfExists(modifierFile(root, id, ""));
-        any |= Files.deleteIfExists(modifierFile(root, id, "_remove"));
+        if (!id.mob) {
+            any |= Files.deleteIfExists(modifierFile(root, id.id, ""));
+            any |= Files.deleteIfExists(modifierFile(root, id.id, "_remove"));
+        }
         JsonObject o = new JsonObject();
         o.addProperty("deleted", any);
         return MiniHttp.Response.json(GSON.toJson(o));
@@ -469,7 +481,13 @@ public final class EditorBridge {
             throw new BadRequest("not valid JSON: " + ex.getMessage());
         }
         try {
-            var all = Rule.parseAll(ruleId(id), json, server.registryAccess());
+            Doc doc = Doc.of(id);
+            if (doc.mob) {
+                NamedMob mob = NamedMob.parse(doc.id, json, server.registryAccess());
+                if (mob == null) throw new BadRequest("this mob is disabled (\"enabled\": false)");
+                return mob.rule();
+            }
+            var all = Rule.parseAll(doc.id, json, server.registryAccess());
             Rule rule = all.isEmpty() ? null : all.get(0);
             if (rule == null) throw new BadRequest("rule is disabled (\"enabled\": false)");
             return rule;
@@ -480,8 +498,8 @@ public final class EditorBridge {
         }
     }
 
-    private static MiniHttp.Response validate(MinecraftServer server, String body) {
-        parse(server, "mobrules_editor:validate", body);
+    private static MiniHttp.Response validate(MinecraftServer server, String id, String body) {
+        parse(server, id, body);
         return MiniHttp.Response.json("{\"ok\":true}");
     }
 
@@ -571,6 +589,7 @@ public final class EditorBridge {
             if (vanilla) EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.COMMAND, null);
             level.addFreshEntity(mob);
             if (rule != null) {
+                if (id.startsWith("@")) NamedMob.mark(mob, rule.id);
                 RuleManager.putOverlay(rule);
                 RuleEngine.applyRules(mob, rule);
             }
@@ -579,6 +598,17 @@ public final class EditorBridge {
         JsonObject o = new JsonObject();
         o.addProperty("spawned", result);
         return MiniHttp.Response.json(GSON.toJson(o));
+    }
+
+    private static MiniHttp.Response egg(Minecraft mc, MinecraftServer server, String id) throws Exception {
+        server.submit(() -> {
+            NamedMob m = RuleManager.mobs().get(Doc.of(id).id);
+            if (m == null) throw new BadRequest("Apply this mob first; the egg needs it loaded.");
+            ServerPlayer sp = server.getPlayerList().getPlayer(mc.player.getUUID());
+            if (sp == null) throw new BadRequest("player not found on the server");
+            sp.getInventory().placeItemBackInInventory(com.kragnoth.mobrules.NamedMobCommands.eggOf(m));
+        }).get(30, TimeUnit.SECONDS);
+        return MiniHttp.Response.json("{\"ok\":true}");
     }
 
     private static int clamp(int v, int lo, int hi) {
