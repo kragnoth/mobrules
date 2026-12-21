@@ -1,14 +1,22 @@
 package com.kragnoth.mobrules.entity;
 
+import com.mojang.authlib.GameProfile;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -35,6 +43,7 @@ import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -42,6 +51,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * A copy of a player: drawn with that player's skin, wearing copies of their equipped gear (which it never drops).
+ * Clients are told it is a vanilla mannequin, so they can see it without this mod.
  * Spawn one with {@code /mobrules doppelganger <player> [pos] [tag]}; rules can then match it by type or tag.
  */
 public class Doppelganger extends Monster implements RangedAttackMob {
@@ -49,6 +59,7 @@ public class Doppelganger extends Monster implements RangedAttackMob {
     private final RangedBowAttackGoal<Doppelganger> bowGoal = new RangedBowAttackGoal<>(this, 1.0, 20, 15.0F);
     private final MeleeAttackGoal meleeGoal = new MeleeAttackGoal(this, 1.2, false);
     private boolean healed;
+    @Nullable private ResolvableProfile profile;
 
     public Doppelganger(EntityType<? extends Doppelganger> type, Level level) {
         super(type, level);
@@ -86,10 +97,48 @@ public class Doppelganger extends Monster implements RangedAttackMob {
         return entityData.get(OWNER).map(EntityReference::getUUID).orElse(null);
     }
 
+    /** Has the English text in it, for clients without this mod's language file. */
+    private static Component nameOf(Object player) {
+        return Component.translatableWithFallback("entity.mobrules.doppelganger.of", "%s's Doppelganger", player);
+    }
+
+    @Override
+    protected Component getTypeName() {
+        return Component.translatableWithFallback("entity.mobrules.doppelganger", "Doppelganger");
+    }
+
+    /** Chat messages about it carry its type; clients without the mod can't read ours. */
+    @Override
+    protected HoverEvent createHoverEvent() {
+        return new HoverEvent.ShowEntity(new HoverEvent.EntityTooltipInfo(EntityType.MANNEQUIN, getUUID(), getName()));
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getAddEntityPacket(ServerEntity e) {
+        return new ClientboundAddEntityPacket(getId(), getUUID(), e.getPositionBase().x(), e.getPositionBase().y(), e.getPositionBase().z(),
+                e.getLastSentXRot(), e.getLastSentYRot(), EntityType.MANNEQUIN, 0, e.getLastSentMovement(), e.getLastSentYHeadRot());
+    }
+
+    public List<SynchedEntityData.DataValue<?>> dataForClients(List<SynchedEntityData.DataValue<?>> values, boolean all) {
+        return all ? PlayerLook.all(this, values) : PlayerLook.changes(this, values, OWNER.id());
+    }
+
+    /** Whose skin clients draw. Ones saved by older versions only know their owner's id. */
+    ResolvableProfile profile() {
+        if (profile != null) return profile;
+        UUID owner = getOwnerUUID();
+        if (owner == null) return ResolvableProfile.createResolved(new GameProfile(getUUID(), ""));
+        if (level() instanceof ServerLevel server && server.getServer().getPlayerList().getPlayer(owner) instanceof ServerPlayer player) {
+            return profile = ResolvableProfile.createResolved(player.getGameProfile());
+        }
+        return ResolvableProfile.createUnresolved(owner);
+    }
+
     /** Takes on the player's look and copies their equipped gear (drop chance 0). */
     public void copy(Player player) {
+        profile = ResolvableProfile.createResolved(player.getGameProfile());
         entityData.set(OWNER, Optional.of(EntityReference.of(player.getUUID())));
-        setCustomName(Component.translatable("entity.mobrules.doppelganger.of", player.getDisplayName()));
+        setCustomName(nameOf(player.getDisplayName()));
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             if (slot.getType() == EquipmentSlot.Type.ANIMAL_ARMOR) continue;
             setItemSlot(slot, player.getItemBySlot(slot).copy());
@@ -167,6 +216,7 @@ public class Doppelganger extends Monster implements RangedAttackMob {
         super.addAdditionalSaveData(tag);
         UUID owner = getOwnerUUID();
         tag.storeNullable("Owner", UUIDUtil.CODEC, owner);
+        tag.storeNullable("Profile", ResolvableProfile.CODEC, profile);
         tag.putBoolean("Healed", healed);
     }
 
@@ -174,6 +224,11 @@ public class Doppelganger extends Monster implements RangedAttackMob {
     public void readAdditionalSaveData(ValueInput tag) {
         super.readAdditionalSaveData(tag);
         tag.read("Owner", UUIDUtil.CODEC).ifPresent(id -> entityData.set(OWNER, Optional.of(EntityReference.of(id))));
+        profile = tag.read("Profile", ResolvableProfile.CODEC).orElse(null);
+        if (getCustomName() != null && getCustomName().getContents() instanceof TranslatableContents t && t.getFallback() == null
+                && t.getKey().equals("entity.mobrules.doppelganger.of") && t.getArgs().length == 1) {
+            setCustomName(nameOf(t.getArgs()[0]));
+        }
         healed = tag.getBooleanOr("Healed", false);
         reassessWeaponGoal();
     }

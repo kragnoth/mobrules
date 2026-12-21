@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -153,6 +154,7 @@ final class QaSuite {
         named();
         events();
         timings();
+        registryList();
     }
 
     private void setTime(long t) {
@@ -307,7 +309,122 @@ final class QaSuite {
             Doppelganger e = MobRulesEntities.DOPPELGANGER.get().create(level, EntitySpawnReason.LOAD);
             MobNbt.load(e, MobNbt.save(d));
             check("doppelganger copies gear and remembers its owner", e.getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE) && player.getUUID().equals(e.getOwnerUUID()), e.getOwnerUUID());
+            doppelgangerForClients();
             clear();
+        });
+    }
+
+    // ------------------------------------------------------------------ clients without the mod
+
+    private String saved(Entity e) {
+        var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess());
+        e.saveWithoutId(out);
+        return out.buildResult().toString();
+    }
+
+    /** Through real bytes, like a remote client. */
+    private <T> T wire(net.minecraft.network.codec.StreamCodec<? super net.minecraft.network.RegistryFriendlyByteBuf, T> codec, T packet) {
+        var buf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), level.registryAccess(), net.neoforged.neoforge.network.connection.ConnectionType.NEOFORGE);
+        codec.encode(buf, packet);
+        return codec.decode(buf);
+    }
+
+    private void doppelgangerForClients() {
+        Doppelganger d = MobRulesEntities.DOPPELGANGER.get().create(level, EntitySpawnReason.COMMAND);
+        d.snapTo(base.getX() + 0.5, Y + 1, base.getZ() + 0.5, 0, 0);
+        d.copy(player);
+        List<net.minecraft.network.protocol.Packet<?>> sent = new ArrayList<>();
+        var tracker = new net.minecraft.server.level.ServerEntity(level, d, 1, false, new net.minecraft.server.level.ServerEntity.Synchronizer() {
+            @Override
+            public void sendToTrackingPlayers(net.minecraft.network.protocol.Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener> p) {
+                sent.add(p);
+            }
+
+            @Override
+            public void sendToTrackingPlayersAndSelf(net.minecraft.network.protocol.Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener> p) {
+                sent.add(p);
+            }
+
+            @Override
+            public void sendToTrackingPlayersFiltered(net.minecraft.network.protocol.Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener> p, java.util.function.Predicate<ServerPlayer> who) {
+                sent.add(p);
+            }
+        });
+        tracker.sendPairingData(player, sent::add);
+        var seen = new net.minecraft.world.entity.decoration.Mannequin[1];
+        Runnable receive = () -> {
+            for (var p : sent) {
+                if (p instanceof net.minecraft.network.protocol.game.ClientboundAddEntityPacket a) {
+                    Entity e = wire(net.minecraft.network.protocol.game.ClientboundAddEntityPacket.STREAM_CODEC, a).getType().create(level, EntitySpawnReason.LOAD);
+                    if (e instanceof net.minecraft.world.entity.decoration.Mannequin m) seen[0] = m;
+                } else if (p instanceof net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket a) {
+                    seen[0].getEntityData().assignValues(wire(net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket.STREAM_CODEC, a).packedItems());
+                }
+            }
+            sent.clear();
+        };
+        try {
+            receive.run();
+            var m = seen[0];
+            check("clients see a mannequin with the player's skin", m != null && m.getProfile().partialProfile().id().equals(player.getUUID()) && m.getHealth() == d.getHealth()
+                    && m.getName().getString().equals(d.getName().getString()) && saved(m).contains("hide_description"), m);
+            d.setAggressive(true);
+            d.setLeftHanded(true);
+            d.setHealth(7);
+            tracker.sendChanges();
+            receive.run();
+            check("later changes reach the mannequin", m.getHealth() == 7 && m.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT && m.getProfile().partialProfile().id().equals(player.getUUID()), m.getHealth());
+        } catch (Exception ex) {
+            LOG.error("mannequin", ex);
+            check("clients see a mannequin with the player's skin", false, ex);
+        }
+        String chat = net.minecraft.network.chat.ComponentSerialization.CODEC.encodeStart(level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE), d.getDisplayName()).getOrThrow().toString();
+        check("chat about it is readable without the mod", !chat.contains("mobrules:") && chat.contains("fallback"), chat);
+
+        var old = MobNbt.save(d);
+        old.remove("Profile");
+        old.store("CustomName", net.minecraft.network.chat.ComponentSerialization.CODEC, net.minecraft.network.chat.Component.translatable("entity.mobrules.doppelganger.of", "Bob"));
+        old.putString("id", "mobrules:doppelganger");
+        Entity back = EntityType.loadEntityRecursive(old, level, EntitySpawnReason.LOAD, x -> x);
+        check("saved doppelgangers from older versions load", back instanceof Doppelganger b && player.getUUID().equals(b.getOwnerUUID()) && b.getName().getString().equals("Bob's Doppelganger")
+                && back.getType() == MobRulesEntities.DOPPELGANGER.get() && MobNbt.save(b).toString().contains("fallback"), old);
+
+        for (boolean mod : new boolean[]{true, false}) {
+            var listener = (net.minecraft.network.protocol.configuration.ServerConfigurationPacketListener) java.lang.reflect.Proxy.newProxyInstance(QaSuite.class.getClassLoader(),
+                    new Class<?>[]{net.minecraft.network.protocol.configuration.ServerConfigurationPacketListener.class}, (o, method, args) -> switch (method.getName()) {
+                        case "hasChannel" -> mod || !String.valueOf(args[0]).contains("mobrules");
+                        case "getConnection" -> new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+                        default -> null;
+                    });
+            List<Object> tasks = new ArrayList<>();
+            net.neoforged.neoforge.network.ConfigurationInitialization.configureEarlyTasks(listener, tasks::add);
+            check(mod ? "a client with the mod gets the normal registry list" : "a client without it gets one it knows",
+                    tasks.size() == 1 && (tasks.get(0) instanceof com.kragnoth.mobrules.ClientCompat.SyncWithoutDoppelganger) != mod, tasks);
+        }
+        var stats = new it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap<net.minecraft.stats.Stat<?>>();
+        stats.put(net.minecraft.stats.Stats.ENTITY_KILLED.get(MobRulesEntities.DOPPELGANGER.get()), 3);
+        stats.put(net.minecraft.stats.Stats.ENTITY_KILLED.get(EntityType.ZOMBIE), 2);
+        check("kill counts leave it out", com.kragnoth.mobrules.ClientCompat.withoutDoppelganger(stats).size() == 1, "");
+    }
+
+    /** Applies the list a client without the mod gets to this game's own registries, so it has to come last. */
+    private void registryList() {
+        step(2, "registry list", () -> {
+            int id = BuiltInRegistries.ENTITY_TYPE.getId(MobRulesEntities.DOPPELGANGER.get()), size = BuiltInRegistries.ENTITY_TYPE.size();
+            java.util.Map<Identifier, net.neoforged.neoforge.registries.RegistrySnapshot> list = new java.util.HashMap<>();
+            for (var p : com.kragnoth.mobrules.ClientCompat.payloads()) list.put(p.registryName(), p.snapshot());
+            boolean names = list.values().stream().anyMatch(x -> x.getIds().values().stream().anyMatch(n -> n.getNamespace().equals("mobrules")));
+            check("nothing from Mob Rules in it", !names && list.get(net.minecraft.core.registries.Registries.ENTITY_TYPE.identifier()).getIds().size() == size, list.keySet());
+            try {
+                var missing = net.neoforged.neoforge.registries.RegistryManager.applySnapshot(list, false);
+                int n = 0;
+                for (EntityType<?> t : BuiltInRegistries.ENTITY_TYPE) if (t != null && t != MobRulesEntities.DOPPELGANGER.get()) n++;
+                check("a client can apply it", missing.isEmpty() && n == size && BuiltInRegistries.ENTITY_TYPE.byId(id) == EntityType.MANNEQUIN, missing + " " + n + "/" + size);
+            } catch (Exception ex) {
+                check("a client can apply it", false, ex);
+            } finally {
+                net.neoforged.neoforge.registries.RegistryManager.revertToFrozen();
+            }
         });
     }
 

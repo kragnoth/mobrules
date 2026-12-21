@@ -4,7 +4,7 @@ Datapack JSON rules for modpack makers. Each rule picks mobs by what, where, whe
 spawned, then changes them: any attribute (with scaling), gear, effects, flags, riders, combat,
 targeting, griefing, drops, XP and boss bars.
 
-Mob Rules is server side only; clients don't need it. The one exception is the doppelganger mob, which clients can only show with the mod installed.
+Mob Rules is server side only; clients don't need it.
 
 Inspired by [In Control](https://github.com/McJtyMods/InControl) by McJty.
 
@@ -346,7 +346,9 @@ Events go in `data/<ns>/mobrules_events/<name>.json`:
 
 ## Doppelganger
 
-`mobrules:doppelganger` is a mob drawn with a player's skin (slim or wide arms) that wears copies of that player's equipped
+`mobrules:doppelganger` is its own mob on the server. Clients are told it is a vanilla mannequin, so players see it without the mod.
+
+It is drawn with a player's skin (slim or wide arms) that wears copies of that player's equipped
 gear and never drops it. Spawn it with the command above (from a quest, a KubeJS script or a command block); it targets that
 player, persists, and uses a bow if it holds one. Its base stats are a player's (20 health, unarmed 1 damage) plus its
 gear's attributes, so give it the fight you want with an ordinary rule with `"conditions": {"mobs": "mobrules:doppelganger"}`, or

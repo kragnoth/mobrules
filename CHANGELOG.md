@@ -4,6 +4,9 @@
 - **Named mobs**: define a custom mob once in `data/<ns>/mobrules_mobs/` and use its id in natural spawns, spawners, riders,
   summons, reinforcements, eggs and commands. It is a normal mob underneath, so clients need nothing extra. See the README.
 - `/mobrules mob list|summon|egg|spawner`.
+- **Clients no longer need the mod.** Before, NeoForge refused players without it, because the doppelganger is a registered
+  mob. Clients now see it as a vanilla mannequin with the player's skin, also when that player is offline. On the server it is
+  still `mobrules:doppelganger`: rules, tags, commands, scripts and saved ones work as before.
 - Condition `named_mobs`. Ordinary rules skip named mobs without it, unless the mob sets `other_rules`.
 - Editor: "New named mob", with its own spawn list and a spawn egg button.
 

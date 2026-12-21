@@ -38,6 +38,7 @@ public final class MobRules {
         container.registerConfig(ModConfig.Type.COMMON, MobRulesConfig.SPEC);
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) com.kragnoth.mobrules.editor.MobRulesClient.init(modBus, container);
         MobRulesAttachments.register(modBus);
+        ClientCompat.register(modBus);
         com.kragnoth.mobrules.entity.MobRulesEntities.register(modBus);
 
         var bus = NeoForge.EVENT_BUS;
