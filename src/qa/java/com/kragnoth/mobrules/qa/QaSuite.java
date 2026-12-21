@@ -227,8 +227,23 @@ final class QaSuite {
             check("applied rules survive save and load", copy.getData(MobRulesAttachments.APPLIED).contains("mobrules_qa:stats") && copy.getMaxHealth() == 40, copy.getData(MobRulesAttachments.APPLIED));
             clear();
         });
+        step(2, "reload", () -> {
+            stats = spawn(EntityType.ZOMBIE, -10, 10, "qa_fight");
+            stats.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CARVED_PUMPKIN)); // no sunburn while measuring regen
+            stats.setNoAi(true);
+        });
+        step(3, "reload", () -> server.reloadResources(server.getPackRepository().getSelectedIds()).join());
+        step(2, "after reload", () -> {
+            stats.setHealth(5);
+            check("rules work on after /reload", RuleEngine.rulesOf(stats).size() == 1 && RuleManager.errors().isEmpty(), RuleEngine.rulesOf(stats).size());
+        });
+        step(12, "after reload", () -> {
+            check("ticking continues after /reload", stats.getHealth() >= 7, stats.getHealth());
+            clear();
+        });
         step(2, "fight", () -> {
             fighter = spawn(EntityType.ZOMBIE, 0, 8, "qa_fight");
+            fighter.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CARVED_PUMPKIN)); // no sunburn while measuring regen
             fighter.setNoAi(true);
             sun = spawn(EntityType.ZOMBIE, 8, 8, "qa_sun");
             sun.setNoAi(true);
@@ -264,7 +279,7 @@ final class QaSuite {
         });
         step(3, "drops", () -> {
             AABB box = new AABB(base).inflate(16);
-            check("on_death summon", level.getEntitiesOfClass(Mob.class, box, m -> m.getType() == EntityType.SILVERFISH).size() == 2, "");
+            check("on_death summon", level.getEntitiesOfClass(Mob.class, box, m -> m.getType() == EntityType.CAVE_SPIDER).size() == 2, "");
             var items = level.getEntitiesOfClass(ItemEntity.class, box);
             check("loot replaced", items.size() == 1 && items.get(0).getItem().is(Items.EMERALD) && items.get(0).getItem().getCount() == 3, items);
             Doppelganger d = MobRulesEntities.DOPPELGANGER.get().create(level, EntitySpawnReason.COMMAND);
@@ -321,7 +336,7 @@ final class QaSuite {
             StringBuilder un = new StringBuilder();
             int monsters = 0, marked = 0;
             for (Entity e : level.getAllEntities()) {
-                if (!(e instanceof Mob m) || m.getType().getCategory() != net.minecraft.world.entity.MobCategory.MONSTER || m.getSpawnType() != EntitySpawnReason.NATURAL) continue;
+                if (!(e instanceof Mob m) || m.getType().getCategory() != net.minecraft.world.entity.MobCategory.MONSTER || m.getSpawnType() != EntitySpawnReason.NATURAL || m.getY() > 150) continue; // not on the arena
                 monsters++;
                 if (m.entityTags().contains("qa_natural")) marked++;
                 else un.append(m).append(m.getVehicle()).append(m.tickCount).append(m.getData(MobRulesAttachments.APPLIED)).append("; ");
@@ -379,16 +394,19 @@ final class QaSuite {
                 for (int i = 0; i < 10; i++) RuleEngine.applyRules(z, null);
                 return 10;
             });
-            Rule sp = RuleManager.get("mobrules_qa:spawner");
-            player.addTag("qa_spawner");
+            // never accepts a spot, so this is the cost of a full failed try at ground level
+            Rule sp = RuleManager.get("mobrules_qa:bench");
             clear();
-            // it only tries on one tick in 20, picked by player id
+            BlockPos ground = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, base);
+            for (int y = Y - 1; y > level.getMinY() && level.getBlockState(ground).isAir(); y--) ground = ground.atY(y);
+            player.snapTo(ground.getX() + 0.5, ground.getY() + 1, ground.getZ() + 0.5, 0, 0);
             while ((level.getGameTime() + player.getId() * 7L) % 20 != 0) player.setId(player.getId() + 1);
-            time("custom spawner try", 100, () -> {
+            player.addTag("qa_bench");
+            time("custom spawner try, 4 spots", 200, () -> {
                 sp.spawner.tick(level, player, sp);
                 return 1;
             });
-            player.removeTag("qa_spawner");
+            player.removeTag("qa_bench");
             clear();
         });
     }

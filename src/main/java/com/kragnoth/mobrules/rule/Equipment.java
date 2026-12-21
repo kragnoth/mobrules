@@ -6,7 +6,7 @@ import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
@@ -39,7 +39,7 @@ public final class Equipment {
     private final Map<EquipmentSlot, Float> dropChance = new EnumMap<>(EquipmentSlot.class);
     @Nullable private Boolean canPickUpLoot;
 
-    public static Equipment parse(JsonElement e, RegistryAccess registries, String path) {
+    public static Equipment parse(JsonElement e, HolderLookup.Provider registries, String path) {
         Equipment eq = new Equipment();
         JsonObject o = Json.object(e, path);
         Json.checkKeys(o, path, KEYS);
@@ -81,7 +81,7 @@ public final class Equipment {
         return eq;
     }
 
-    private static void readSlots(JsonObject o, Map<EquipmentSlot, Weighted<ItemSpec>> into, RegistryAccess registries, String path) {
+    private static void readSlots(JsonObject o, Map<EquipmentSlot, Weighted<ItemSpec>> into, HolderLookup.Provider registries, String path) {
         for (String name : SLOT_NAMES) {
             if (!o.has(name)) continue;
             Weighted<ItemSpec> w = new Weighted<>();

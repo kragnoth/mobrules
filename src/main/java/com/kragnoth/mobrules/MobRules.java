@@ -42,9 +42,10 @@ public final class MobRules {
 
         var bus = NeoForge.EVENT_BUS;
         bus.addListener(AddServerReloadListenersEvent.class, e -> {
-            e.addListener(Identifier.fromNamespaceAndPath(MODID, "rules"), new RuleManager(e.getRegistryAccess()));
+            e.addListener(Identifier.fromNamespaceAndPath(MODID, "rules"), new RuleManager());
             e.addListener(Identifier.fromNamespaceAndPath(MODID, "events"), new WorldEvents());
         });
+        bus.addListener(net.neoforged.neoforge.event.TagsUpdatedEvent.ServerDataLoad.class, e -> RuleManager.clearTypeCache());
         bus.addListener(net.neoforged.neoforge.event.server.ServerStoppingEvent.class, e -> RuleEngine.clearTempBlocks());
         bus.addListener(RegisterCommandsEvent.class, e -> MobRulesCommand.register(e.getDispatcher()));
         bus.addListener(EntityJoinLevelEvent.class, RuleEngine::onJoin);

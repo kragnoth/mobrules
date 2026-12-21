@@ -47,7 +47,8 @@ public final class Matcher<T> {
     }
 
     public boolean matches(Holder<T> holder) {
-        Identifier id = holder.unwrapKey().map(ResourceKey::identifier).orElse(null);
+        ResourceKey<T> key = holder.getKey();
+        Identifier id = key == null ? null : key.identifier();
         if (id != null && (notIds.contains(id) || notNamespaces.contains(id.getNamespace()))) return false;
         for (TagKey<T> t : notTags) if (holder.is(t)) return false;
         if (!hasPositives()) return true;

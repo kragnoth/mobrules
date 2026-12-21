@@ -5,7 +5,7 @@ import com.google.gson.JsonObject;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
@@ -59,7 +59,7 @@ public final class Rule {
     public final Affix.@Nullable Roll affixes;
     @Nullable public final Nemesis nemesis;
 
-    private Rule(Identifier id, JsonObject o, RegistryAccess registries) {
+    private Rule(Identifier id, JsonObject o, HolderLookup.Provider registries) {
         String p = id.toString();
         this.id = id;
         priority = (int) Json.number(o, "priority", 0, p);
@@ -92,7 +92,7 @@ public final class Rule {
      * {@code {"affix_set": {"pool": "elite", "conditions": {...}, "affixes": [ {"affix": "Vampiric", "combat": {...}}, ... ]}}}.
      * Each entry becomes its own rule {@code <file id>/<affix name>}; the set's pool and conditions are defaults.
      */
-    public static List<Rule> parseAll(Identifier id, JsonElement e, RegistryAccess registries) {
+    public static List<Rule> parseAll(Identifier id, JsonElement e, HolderLookup.Provider registries) {
         String ps = id.toString();
         JsonObject o = Json.object(e, ps);
         if (!o.has("affix_set")) {
@@ -133,7 +133,7 @@ public final class Rule {
 
     /** @return null if the rule is disabled */
     @Nullable
-    public static Rule parse(Identifier id, JsonElement e, RegistryAccess registries) {
+    public static Rule parse(Identifier id, JsonElement e, HolderLookup.Provider registries) {
         JsonObject o = Json.object(e, id.toString());
         Json.checkKeys(o, id.toString(), KEYS);
         if (!Json.bool(o, "enabled", true, id.toString())) return null;

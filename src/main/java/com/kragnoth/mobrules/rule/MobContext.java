@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.Mob;
+import org.jspecify.annotations.Nullable;
 
 /** Everything conditions and number formulas need about a mob, computed once per evaluation. */
 public final class MobContext {
@@ -12,8 +13,8 @@ public final class MobContext {
     public final ServerLevel level;
     public final BlockPos pos;
     public final RandomSource random;
-    public final DifficultyInstance difficulty;
 
+    @Nullable private DifficultyInstance difficulty;
     private long day = -1;
     private double distance = -1;
 
@@ -22,7 +23,6 @@ public final class MobContext {
         this.level = level;
         this.pos = mob.blockPosition();
         this.random = mob.getRandom();
-        this.difficulty = level.getCurrentDifficultyAt(pos);
     }
 
     /** In-game day number (0 on the first day). */
@@ -41,9 +41,15 @@ public final class MobContext {
         return distance;
     }
 
+    /** Looked up on first use: it reads the chunk and, since 26.1, the moon's environment attribute. */
+    public DifficultyInstance difficulty() {
+        if (difficulty == null) difficulty = level.getCurrentDifficultyAt(pos);
+        return difficulty;
+    }
+
     /** Vanilla local difficulty (roughly 0.75 to 6.75). */
     public float localDifficulty() {
-        return difficulty.getEffectiveDifficulty();
+        return difficulty().getEffectiveDifficulty();
     }
 
     /** 0 = full moon ... 7 = waxing gibbous, counted from the overworld clock in every dimension. */

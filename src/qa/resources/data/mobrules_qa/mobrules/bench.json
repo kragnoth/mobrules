@@ -1,0 +1,1 @@
+{ "conditions": { "height": { "max": -1000 } }, "spawner": { "mob": "minecraft:zombie", "interval": 20, "attempts": 4, "distance": { "min": 8, "max": 24 }, "vanilla_checks": false, "players": { "has_tags": "qa_bench" } } }

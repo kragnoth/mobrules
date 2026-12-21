@@ -15,6 +15,9 @@ public final class MobRulesAttachments {
     public static final Supplier<AttachmentType<List<String>>> APPLIED = TYPES.register("applied",
             () -> AttachmentType.<List<String>>builder(() -> List.of()).serialize(Codec.STRING.listOf().fieldOf("rules")).build());
 
+    /** No serializer: rebuilt whenever the mob is loaded. */
+    static final Supplier<AttachmentType<MobRuntime>> RUNTIME = TYPES.register("runtime", () -> AttachmentType.builder(MobRuntime::new).build());
+
     static void register(IEventBus modBus) {
         TYPES.register(modBus);
     }

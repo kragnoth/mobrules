@@ -5,7 +5,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
@@ -28,7 +28,7 @@ public final class Loot {
     public final List<ResourceKey<LootTable>> tables = new ArrayList<>();
     public double xpMultiply = 1, xpAdd = 0;
 
-    public static Loot parse(JsonElement e, RegistryAccess registries, String path) {
+    public static Loot parse(JsonElement e, HolderLookup.Provider registries, String path) {
         Loot l = new Loot();
         JsonObject o = Json.object(e, path);
         Json.checkKeys(o, path, Set.of("replace", "drops", "tables", "xp"));

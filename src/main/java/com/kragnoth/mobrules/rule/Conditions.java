@@ -7,6 +7,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Predicate;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
@@ -14,6 +17,10 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import org.jspecify.annotations.Nullable;
 
@@ -122,19 +129,40 @@ public final class Conditions {
         return out;
     }
 
-    private boolean near(MobContext c) {
+    /** Goes chunk section by chunk section and skips those whose palette has no matching block. */
+    private boolean near(ServerLevel level, BlockPos pos) {
+        int x0 = pos.getX() - nearRadius, x1 = pos.getX() + nearRadius, z0 = pos.getZ() - nearRadius, z1 = pos.getZ() + nearRadius;
+        int y0 = Math.max(level.getMinY(), pos.getY() - nearRadius), y1 = Math.min(level.getMaxY(), pos.getY() + nearRadius);
+        Predicate<BlockState> match = s -> nearBlocks.matches(s.typeHolder());
         int found = 0;
-        for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(c.pos.offset(-nearRadius, -nearRadius, -nearRadius), c.pos.offset(nearRadius, nearRadius, nearRadius))) {
-            if (!c.level.isLoaded(p)) continue;
-            if (nearBlocks.matches(c.level.getBlockState(p).typeHolder()) && ++found >= nearCount) return true;
+        for (int cx = x0 >> 4; cx <= x1 >> 4; cx++) for (int cz = z0 >> 4; cz <= z1 >> 4; cz++) {
+            LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+            if (chunk == null) continue;
+            for (int sy = y0 >> 4; sy <= y1 >> 4; sy++) {
+                LevelChunkSection section = chunk.getSection(chunk.getSectionIndexFromSectionY(sy));
+                if (section.hasOnlyAir() && !match.test(Blocks.AIR.defaultBlockState())) continue;
+                if (!section.maybeHas(match)) continue;
+                for (int y = Math.max(y0, sy << 4); y <= Math.min(y1, (sy << 4) + 15); y++) {
+                    for (int z = Math.max(z0, cz << 4); z <= Math.min(z1, (cz << 4) + 15); z++) {
+                        for (int x = Math.max(x0, cx << 4); x <= Math.min(x1, (cx << 4) + 15); x++) {
+                            if (match.test(section.getBlockState(x & 15, y & 15, z & 15)) && ++found >= nearCount) return true;
+                        }
+                    }
+                }
+            }
         }
         return false;
     }
 
+    /** The parts that depend on nothing but the mob's type, so the answer can be cached per type. */
+    public boolean couldMatch(EntityType<?> type) {
+        if (mobs != null && !mobs.matches(type.builtInRegistryHolder())) return false;
+        return categories == null || categories.contains(type.getCategory().getName());
+    }
+
     /** Cheap identity checks only (used to skip rules quickly). */
     public boolean testMob(MobContext c) {
-        if (mobs != null && !mobs.matches(c.mob.getType().builtInRegistryHolder())) return false;
-        if (categories != null && !categories.contains(c.mob.getType().getCategory().getName())) return false;
+        if (!couldMatch(c.mob.getType())) return false;
         if (hostile != null && (c.mob instanceof Enemy) != hostile) return false;
         if (baby != null && c.mob.isBaby() != baby) return false;
         for (String t : hasTags) if (!c.mob.entityTags().contains(t)) return false;
@@ -142,45 +170,58 @@ public final class Conditions {
         return true;
     }
 
-    /** Full test, including world position and a roll for {@code chance}. */
+    /** Could a mob here pass, going by place and time alone? Lets spawners skip a spot before building a mob for it. */
+    public boolean testPlace(ServerLevel level, BlockPos pos) {
+        return quickPlace(level, pos) && slowPlace(level, pos);
+    }
+
+    private boolean quickPlace(ServerLevel level, BlockPos pos) {
+        if (dimensions != null && !dimensions.matchesId(level.dimension().identifier())) return false;
+        if (height != null && !height.test(pos.getY())) return false;
+        if (light != null && !light.test(level.getMaxLocalRawBrightness(pos))) return false;
+        if (seesSky != null && level.canSeeSky(pos) != seesSky) return false;
+        if (weather != null && !weather.contains(level.isThundering() ? "thunder" : level.isRaining() ? "rain" : "clear")) return false;
+        if (time != null && !time.testWrapping(level.getOverworldClockTime() % 24000L)) return false;
+        if (moonPhases != null && !moonPhases.contains(MobContext.moonPhase(level))) return false;
+        if (difficulty != null && !difficulty.contains(level.getDifficulty())) return false;
+        if (events.isEmpty()) return true;
+        boolean any = false, needAny = false;
+        for (String ev : events) {
+            if (ev.startsWith("!")) {
+                if (com.kragnoth.mobrules.WorldEvents.isActive(level, ev.substring(1))) return false;
+            } else {
+                needAny = true;
+                if (com.kragnoth.mobrules.WorldEvents.isActive(level, ev)) any = true;
+            }
+        }
+        return any || !needAny;
+    }
+
+    private boolean slowPlace(ServerLevel level, BlockPos pos) {
+        if (biomes != null && !biomes.matches(level.getBiome(pos))) return false;
+        if (nearBlocks != null && !near(level, pos)) return false;
+        return structures == null || level.structureManager().getStructureWithPieceAt(pos, structures::matches).isValid();
+    }
+
+    /** Full test, including world position and a roll for {@code chance}. Cheap checks first. */
     public boolean test(MobContext c) {
-        if (!testMob(c)) return false;
-        if (dimensions != null && !dimensions.matchesId(c.level.dimension().identifier())) return false;
-        if (height != null && !height.test(c.pos.getY())) return false;
-        if (light != null && !light.test(c.level.getMaxLocalRawBrightness(c.pos))) return false;
-        if (seesSky != null && c.level.canSeeSky(c.pos) != seesSky) return false;
-        if (weather != null && !weather.contains(c.level.isThundering() ? "thunder" : c.level.isRaining() ? "rain" : "clear")) return false;
-        if (time != null && !time.testWrapping(c.level.getOverworldClockTime() % 24000L)) return false;
-        if (moonPhases != null && !moonPhases.contains(MobContext.moonPhase(c.level))) return false;
+        if (!testMob(c) || !quickPlace(c.level, c.pos)) return false;
         if (day != null && !day.test(c.day())) return false;
-        if (difficulty != null && !difficulty.contains(c.level.getDifficulty())) return false;
         if (localDifficulty != null && !localDifficulty.test(c.localDifficulty())) return false;
         if (distance != null && !distance.test(c.distanceFromSpawn())) return false;
         if (spawnTypes != null) {
             EntitySpawnReason st = c.mob.getSpawnType();
             if (!spawnTypes.contains(st == null ? "unknown" : st.name().toLowerCase(Locale.ROOT))) return false;
         }
-        if (!events.isEmpty()) {
-            boolean any = false, needAny = false;
-            for (String ev : events) {
-                if (ev.startsWith("!")) {
-                    if (com.kragnoth.mobrules.WorldEvents.isActive(c.level, ev.substring(1))) return false;
-                } else {
-                    needAny = true;
-                    if (com.kragnoth.mobrules.WorldEvents.isActive(c.level, ev)) any = true;
-                }
-            }
-            if (needAny && !any) return false;
-        }
-        if (biomes != null && !biomes.matches(c.level.getBiome(c.pos))) return false;
-        if (nearBlocks != null && !near(c)) return false;
-        if (structures != null && !c.level.structureManager().getStructureWithPieceAt(c.pos, structures::matches).isValid()) return false;
+        // roll before the expensive lookups; the odds are the same either way
+        if (chance < 1.0 && c.random.nextDouble() >= chance) return false;
+        if (!slowPlace(c.level, c.pos)) return false;
         if (!anyOf.isEmpty()) {
             boolean any = false;
             for (Conditions sub : anyOf) if (sub.test(c)) { any = true; break; }
             if (!any) return false;
         }
         for (Conditions sub : noneOf) if (sub.test(c)) return false;
-        return chance >= 1.0 || c.random.nextDouble() < chance;
+        return true;
     }
 }

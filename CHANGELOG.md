@@ -4,6 +4,11 @@
 - Ported to Minecraft 26.1.2 / NeoForge 26.1.2.130 (Java 25). Same features; see `docs/PORT_26.1.2.md`.
 - 1.21.1 rules keep working: `generic.` / `player.` attribute ids and the `spawn_egg` spawn type are still accepted.
 - `nbt` is merged into the mob's saved data; on 26.1 loading it alone would reset everything it doesn't mention.
+- Custom spawners obey the new `spawn_monsters` gamerule.
+- Blocking a spawn no longer leaves its mount or rider behind (camel husks, zombie nautiluses, jockeys).
+- `sun_immune` follows 26.1's `monsters_burn` environment attribute.
+- Faster spawn checks, `near_blocks` and custom spawners.
+- `./gradlew runQaServer`: headless server tests.
 
 ## 0.7.1
 - Spawner `players` filter: `has_tags` / `lacks_tags` on the player the spawner runs around.

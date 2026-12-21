@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponentPatch;
@@ -82,7 +83,7 @@ public final class ItemSpec {
         this.weight = weight;
     }
 
-    public static ItemSpec parse(JsonElement e, RegistryAccess registries, String path) {
+    public static ItemSpec parse(JsonElement e, HolderLookup.Provider registries, String path) {
         if (e.isJsonPrimitive()) {
             String s = e.getAsString();
             int brace = s.indexOf('{');
@@ -164,7 +165,7 @@ public final class ItemSpec {
         return h.get().value();
     }
 
-    private static DataComponentPatch snbtComponents(String snbt, RegistryAccess registries, String path) {
+    private static DataComponentPatch snbtComponents(String snbt, HolderLookup.Provider registries, String path) {
         CompoundTag tag;
         try {
             tag = TagParser.parseCompoundFully(snbt);
@@ -189,7 +190,7 @@ public final class ItemSpec {
         if (components != null) stack.applyComponents(components);
         RegistryAccess ra = c.level.registryAccess();
         if (enchantProvider != null) {
-            EnchantmentHelper.enchantItemFromProvider(stack, ra, enchantProvider, c.difficulty, c.random);
+            EnchantmentHelper.enchantItemFromProvider(stack, ra, enchantProvider, c.difficulty(), c.random);
         } else if (enchantLevels != null && enchantFrom != null) {
             Optional<HolderSet.Named<Enchantment>> set = ra.lookupOrThrow(Registries.ENCHANTMENT).get(enchantFrom);
             int levels = Math.max(1, enchantLevels.evalInt(c));

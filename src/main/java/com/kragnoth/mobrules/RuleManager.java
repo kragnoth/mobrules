@@ -7,13 +7,14 @@ import com.kragnoth.mobrules.rule.Rule;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.entity.EntityType;
 import org.jspecify.annotations.Nullable;
 
 /** Loads {@code data/<ns>/mobrules/**.json} on world load and /reload. */
@@ -28,11 +29,13 @@ public final class RuleManager extends SimpleJsonResourceReloadListener<JsonElem
     private static final Map<String, Rule> OVERLAY = new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile int generation;
 
-    private final RegistryAccess registries;
+    /** Rules that need looking at outside a mob's first check, picked out once per load. */
+    private static volatile List<Rule> spawners = List.of(), affixes = List.of();
+    /** Rules that could match a mob type, going by its id, tags and category. Server thread only. */
+    private static final Map<EntityType<?>, List<Rule>> BY_TYPE = new IdentityHashMap<>(), SPAWN_BY_TYPE = new IdentityHashMap<>();
 
-    public RuleManager(RegistryAccess registries) {
+    public RuleManager() {
         super(net.minecraft.util.ExtraCodecs.JSON, net.minecraft.resources.FileToIdConverter.json("mobrules"));
-        this.registries = registries;
     }
 
     @Override
@@ -41,7 +44,7 @@ public final class RuleManager extends SimpleJsonResourceReloadListener<JsonElem
         List<String> errs = new ArrayList<>();
         for (Map.Entry<Identifier, JsonElement> f : files.entrySet()) {
             try {
-                loaded.addAll(Rule.parseAll(f.getKey(), f.getValue(), registries));
+                loaded.addAll(Rule.parseAll(f.getKey(), f.getValue(), getRegistryLookup()));
             } catch (Exception ex) {
                 String msg = ex.getMessage() == null ? ex.toString() : ex.getMessage();
                 if (!msg.startsWith(f.getKey().toString())) msg = f.getKey() + ": " + msg;
@@ -55,16 +58,47 @@ public final class RuleManager extends SimpleJsonResourceReloadListener<JsonElem
         Map<String, JsonElement> src = new HashMap<>();
         for (Map.Entry<Identifier, JsonElement> f : files.entrySet()) src.put(f.getKey().toString(), f.getValue());
         rules = List.copyOf(loaded);
+        spawners = loaded.stream().filter(r -> r.spawner != null).toList();
+        affixes = loaded.stream().filter(r -> r.affix != null).toList();
         byId = Map.copyOf(ids);
         sources = Map.copyOf(src);
         OVERLAY.clear();
         errors = List.copyOf(errs);
         generation++;
+        clearTypeCache();
         MobRules.LOGGER.info("[Mob Rules] Loaded {} rule(s){}", loaded.size(), errs.isEmpty() ? "" : ", " + errs.size() + " with errors");
     }
 
     public static List<Rule> rules() {
         return rules;
+    }
+
+    static List<Rule> spawners() {
+        return spawners;
+    }
+
+    static List<Rule> affixes() {
+        return affixes;
+    }
+
+    /** Rules to test on a new mob of this type, in order. Affix rules are only ever rolled, so they aren't listed. */
+    static List<Rule> forType(EntityType<?> type) {
+        List<Rule> l = BY_TYPE.get(type);
+        if (l == null) BY_TYPE.put(type, l = rules.stream().filter(r -> r.affix == null && r.conditions.couldMatch(type)).toList());
+        return l;
+    }
+
+    /** Rules with spawn control that could affect this type. */
+    static List<Rule> spawnControl(EntityType<?> type) {
+        List<Rule> l = SPAWN_BY_TYPE.get(type);
+        if (l == null) SPAWN_BY_TYPE.put(type, l = rules.stream().filter(r -> r.spawn != null && r.conditions.couldMatch(type)).toList());
+        return l;
+    }
+
+    /** Entity tags are bound after rules load, so this also runs when tags change. */
+    static void clearTypeCache() {
+        BY_TYPE.clear();
+        SPAWN_BY_TYPE.clear();
     }
 
     @Nullable

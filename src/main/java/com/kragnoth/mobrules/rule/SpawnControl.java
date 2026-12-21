@@ -58,15 +58,17 @@ public final class SpawnControl {
         return s;
     }
 
+    /** Is this kind of spawn covered at all? Check this first; it costs nothing. */
+    public boolean covers(EntitySpawnReason type) {
+        return types.contains(type);
+    }
+
     /** @return true if the spawn should be cancelled */
-    public boolean denies(MobContext c, EntitySpawnReason type) {
-        if (!types.contains(type)) return false;
+    public boolean denies(MobContext c) {
         if (block) return true;
         if (maxCount >= 0) {
             Mob mob = c.mob;
-            int n = c.level.getEntitiesOfClass(Mob.class, new AABB(c.pos).inflate(radius),
-                    e -> e.getType() == mob.getType() && e != mob && e.isAlive()).size();
-            return n >= maxCount;
+            return Spawner.atLeast(c.level, new AABB(c.pos).inflate(radius), maxCount, e -> e.getType() == mob.getType() && e != mob && e.isAlive());
         }
         return false;
     }

@@ -2,5 +2,5 @@
   "combat": { "damage_taken": [ { "types": "#minecraft:is_projectile", "multiply": 0 }, { "attackers": "minecraft:zombie", "multiply": 0.5 } ],
               "on_hit": { "effects": [ { "effect": "minecraft:weakness", "duration": 100 } ], "lifesteal": 0.5 }, "on_hurt": { "thorns": 3 }, "regen": { "amount": 1, "interval": 5 } },
   "boss_bar": { "color": "purple" },
-  "on_death": { "summon": [ { "mob": "minecraft:silverfish", "count": 2 } ] },
+  "on_death": { "summon": [ { "mob": "minecraft:cave_spider", "count": 2 } ] },
   "loot": { "replace": true, "drops": [ { "item": "minecraft:emerald", "count": 3 } ] } }

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -16,17 +17,18 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.event.EventHooks;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A custom spawner: every so often, near each player, tries to spawn the mob at spots where the
@@ -108,12 +110,11 @@ public final class Spawner {
         for (String t : playerHasTags) if (!player.entityTags().contains(t)) return;
         for (String t : playerLacksTags) if (player.entityTags().contains(t)) return;
         if ((level.getGameTime() + player.getId() * 7L) % interval != 0) return;
-        if (!level.getGameRules().get(GameRules.SPAWN_MOBS)) return;
-        if (mob.getCategory() == MobCategory.MONSTER && level.getDifficulty() == Difficulty.PEACEFUL) return;
+        // for monsters: not peaceful, and both spawn_mobs and 26.1's spawn_monsters on
+        if (mob.getCategory() == MobCategory.MONSTER ? !level.isSpawningMonsters() : !level.getGameRules().get(GameRules.SPAWN_MOBS)) return;
         RandomSource r = level.getRandom();
         int cap = com.kragnoth.mobrules.MobRulesConfig.SPAWNER_CAP.get();
-        if (level.getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(128),
-                m -> m.getPersistentData().getBooleanOr("mobrules_spawner", false)).size() >= cap) return;
+        if (atLeast(level, player.getBoundingBox().inflate(128), cap, m -> m.getPersistentData().getBooleanOr("mobrules_spawner", false))) return;
         for (int a = 0; a < attempts; a++) {
             if (chance < 1 && r.nextDouble() >= chance) continue;
             double ang = r.nextDouble() * Math.PI * 2, dist = minDist + r.nextDouble() * Math.max(0, maxDist - minDist);
@@ -122,7 +123,8 @@ public final class Spawner {
             BlockPos at = pickSpot(level, x, z, (int) Math.floor(player.getY()), r);
             if (at == null) continue;
             if (level.getNearestPlayer(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, minDist, false) != null) continue;
-            if (maxNearby >= 0 && level.getEntitiesOfClass(Mob.class, new AABB(at).inflate(nearbyRadius), m -> m.getType() == mob).size() >= maxNearby) return;
+            if (maxNearby >= 0 && atLeast(level, new AABB(at).inflate(nearbyRadius), maxNearby, m -> m.getType() == mob)) return;
+            if (!rule.conditions.testPlace(level, at)) continue;
             if (vanillaChecks && !SpawnPlacements.checkSpawnRules(mob, level, EntitySpawnReason.NATURAL, at, r)) continue;
             spawnGroup(level, at, rule, r);
         }
@@ -134,7 +136,7 @@ public final class Spawner {
         for (int i = 0; i < n; i++) {
             if (i > 0) {
                 at = first.offset(r.nextInt(5) - 2, 0, r.nextInt(5) - 2);
-                if (!fits(level, at)) continue;
+                if (!isFloor(level, at) || !hasRoom(level, at)) continue;
             }
             Entity e = mob.create(level, EntitySpawnReason.NATURAL);
             if (!(e instanceof Mob m)) {
@@ -170,19 +172,41 @@ public final class Spawner {
         }
     }
 
-    /** Collects every valid floor in the column (so underground mazes and caves count) and picks one. */
+    /** Are there at least n such mobs in the box? Stops counting there. */
+    static boolean atLeast(ServerLevel level, AABB box, int n, Predicate<? super Mob> test) {
+        if (n <= 0) return true;
+        List<Mob> found = new ArrayList<>();
+        level.getEntities(EntityTypeTest.forClass(Mob.class), box, test, found, n);
+        return found.size() >= n;
+    }
+
+    /**
+     * Picks one of the valid floors in the column at random, so underground mazes and caves count. Looks for floors
+     * first and only runs the costly collision test on random ones until one passes.
+     */
+    @Nullable
     private BlockPos pickSpot(ServerLevel level, int x, int z, int py, RandomSource r) {
         List<BlockPos> spots = new ArrayList<>();
         int lo = Math.max(level.getMinY() + 1, py - verticalRange), hi = Math.min(level.getMaxY() - 1, py + verticalRange);
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int y = lo; y <= hi; y++) {
-            p.set(x, y, z);
-            if (fits(level, p)) spots.add(p.immutable());
+            if (isFloor(level, p.set(x, y, z))) spots.add(p.immutable());
         }
-        return spots.isEmpty() ? null : spots.get(r.nextInt(spots.size()));
+        while (!spots.isEmpty()) {
+            int i = r.nextInt(spots.size());
+            BlockPos at = spots.get(i);
+            if (hasRoom(level, at)) return at;
+            spots.set(i, spots.getLast());
+            spots.removeLast();
+        }
+        return null;
     }
 
-    private boolean fits(ServerLevel level, BlockPos pos) {
+    private boolean hasRoom(ServerLevel level, BlockPos pos) {
+        return level.noCollision(mob.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5));
+    }
+
+    private boolean isFloor(ServerLevel level, BlockPos pos) {
         BlockState here = level.getBlockState(pos);
         boolean water = here.getFluidState().is(FluidTags.WATER);
         switch (placement) {
@@ -198,6 +222,6 @@ public final class Spawner {
                 if (!level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) return false;
             }
         }
-        return level.noCollision(mob.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5));
+        return true;
     }
 }

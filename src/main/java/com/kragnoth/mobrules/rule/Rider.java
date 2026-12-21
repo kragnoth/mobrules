@@ -45,7 +45,7 @@ public final class Rider {
             return;
         }
         rider.snapTo(c.mob.getX(), c.mob.getY(), c.mob.getZ(), c.mob.getYRot(), 0f);
-        EventHooks.finalizeMobSpawn(rider, c.level, c.difficulty, EntitySpawnReason.JOCKEY, null);
+        EventHooks.finalizeMobSpawn(rider, c.level, c.difficulty(), EntitySpawnReason.JOCKEY, null);
         rider.startRiding(c.mob, true, true);
         c.level.addFreshEntity(rider);
     }

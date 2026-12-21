@@ -73,7 +73,7 @@ public final class Extras {
                 }
                 double x = origin.getX() + (c.random.nextDouble() - 0.5) * 3, z = origin.getZ() + (c.random.nextDouble() - 0.5) * 3;
                 m.snapTo(x, origin.getY(), z, c.random.nextFloat() * 360f, 0f);
-                EventHooks.finalizeMobSpawn(m, level, c.difficulty, EntitySpawnReason.MOB_SUMMONED, null);
+                EventHooks.finalizeMobSpawn(m, level, c.difficulty(), EntitySpawnReason.MOB_SUMMONED, null);
                 if (m.isSpawnCancelled()) continue;
                 m.getPersistentData().putBoolean("mobrules_summoned", true);
                 level.addFreshEntity(m);

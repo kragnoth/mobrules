@@ -174,7 +174,7 @@ public final class WorldEvents extends SimpleJsonResourceReloadListener<JsonElem
     // ------------------------------------------------------------------ ticking
 
     static void tick(MinecraftServer server) {
-        if (server.getTickCount() % 20 != 0) return;
+        if (server.getTickCount() % 20 != 0 || defs.isEmpty()) return;
         for (ServerLevel level : server.getAllLevels()) {
             long now = level.getOverworldClockTime();
             Long prevBoxed = LAST_TIME.put(level, now);

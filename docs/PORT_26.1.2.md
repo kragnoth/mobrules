@@ -2,7 +2,8 @@
 
 Branch `26.1.2`. Minecraft 26.1.2, NeoForge 26.1.2.130, Java 25, ModDevGradle 2.0.150, Gradle 9.2.1.
 Started from `modkit convert` (Portworks: 340 -> 127 javac errors), finished by hand. Type-checks against the
-26.1.2 classpath with no errors. **Not run in game yet.**
+26.1.2 classpath with no errors. `./gradlew runQaServer` passes on a headless server; the client side (editor previews,
+doppelganger rendering) has not been run.
 
 ## Changed
 
@@ -19,6 +20,33 @@ Started from `modkit convert` (Portworks: 340 -> 127 javac errors), finished by 
   vanilla's picture-in-picture renderers. The PNG comes back asynchronously, so the methods return futures.
 - **Doppelganger renderer:** render-state based (`AvatarRenderState`, `PlayerModel`), slim or wide per skin.
 - **Editor pack:** `pack.mcmeta` uses `min_format` / `max_format`; packs written by the 1.21.1 editor are updated.
+
+## Spawning on 26.1
+
+- **`spawn_monsters`:** 26.1 split this gamerule off `spawn_mobs`. Custom spawners obey both for monsters.
+- **Blocked spawns skip `finalizeSpawn`:** husks (camel husk + parched), drowned (zombie nautilus), spiders and baby
+  zombies add their mount or rider to the world there, so blocking only the mob left the rest behind.
+- **Sunburn:** vanilla now reads the `gameplay/monsters_burn` environment attribute. `sun_immune` follows it, so it
+  works in dimensions that turn burning on or off.
+- **New natural spawns** that existing rules may meet: parched, camel husk, zombie horse, zombie nautilus, nautilus.
+  Mounts spawned with a husk or drowned carry that mob's spawn type (`natural`), not `jockey`.
+
+## Performance pass
+
+`runQaServer` prints timings. Medians of three runs each on one (noisy) machine, straight port -> now:
+
+| What | Before | Now | How |
+|---|---|---|---|
+| spawn event, per attempt | 344 ns | 66 ns | rules with spawn control indexed by mob type |
+| `near_blocks`, radius 9 | 306 us | 1.8 us | skips chunk sections whose palette has no match |
+| custom spawner try, 4 spots | 155 us | 39 us | place conditions before building a mob; collision test only until one passes |
+| rules check on a new mob | 0.8 us | 0.8 us | no measurable change with the QA pack's 12 rules; rules are indexed by mob type, `chance` rolls before slow lookups |
+| entity tick event | 28 ns | 32 ns | no measurable change; five weak maps became one unsaved attachment on the mob |
+
+- Local difficulty is looked up only when a rule uses it (26.1 made it read an environment attribute).
+- Mob counts stop at the cap instead of collecting every mob in range.
+- After `/reload`, loaded mobs pick up added or removed ticking parts and boss bars without reloading.
+- Rules parse with the reload's own registry lookup; `getRegistryAccess()` is marked for removal.
 
 ## Worlds upgraded from 1.21.1
 

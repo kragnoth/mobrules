@@ -9,16 +9,15 @@ import com.kragnoth.mobrules.rule.MobContext;
 import com.kragnoth.mobrules.rule.Rule;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
@@ -54,13 +53,6 @@ import org.jspecify.annotations.Nullable;
 /** Applies rules to mobs and runs their combat/behavior/loot/boss bar effects. Server side only. */
 public final class RuleEngine {
     private static final ArrayDeque<Mob> PENDING = new ArrayDeque<>();
-    private static final Map<Mob, Resolved> RESOLVED = new WeakHashMap<>();
-    private static final Set<Mob> TICKING = Collections.newSetFromMap(new WeakHashMap<>());
-    private static final Map<Mob, ServerBossEvent> BARS = new WeakHashMap<>();
-    /** Rules whose runtime parts (goals) are already set up on this mob instance. */
-    private static final Map<Mob, Set<String>> SETUP = new WeakHashMap<>();
-
-    private record Resolved(int generation, List<Rule> rules) {}
 
     private RuleEngine() {}
 
@@ -81,8 +73,7 @@ public final class RuleEngine {
     }
 
     static void onServerTick(ServerTickEvent.Post event) {
-        for (Rule rule : RuleManager.rules()) {
-            if (rule.spawner == null) continue;
+        for (Rule rule : RuleManager.spawners()) {
             for (ServerLevel level : event.getServer().getAllLevels()) {
                 for (ServerPlayer p : level.players()) {
                     try {
@@ -118,7 +109,7 @@ public final class RuleEngine {
         MobContext c = new MobContext(mob, level);
         List<String> applied = new ArrayList<>(mob.getData(MobRulesAttachments.APPLIED));
         Set<String> groups = new HashSet<>();
-        List<Rule> candidates = only != null ? List.of(only) : RuleManager.rules();
+        List<Rule> candidates = only != null ? List.of(only) : forced != null ? RuleManager.rules() : RuleManager.forType(mob.getType());
         for (Rule rule : candidates) {
             if (rule.group != null && groups.contains(rule.group)) continue;
             if (only == null && rule.affix != null && rule != forced) continue;
@@ -139,15 +130,16 @@ public final class RuleEngine {
             if (rule.stop) break;
         }
         mob.setData(MobRulesAttachments.APPLIED, List.copyOf(applied));
-        RESOLVED.remove(mob);
+        MobRuntime rt = mob.getExistingDataOrNull(MobRulesAttachments.RUNTIME);
+        if (rt != null) rt.generation = -1;
         if (!applied.isEmpty()) setupRuntime(mob);
         return applied;
     }
 
     private static void rollAffixes(com.kragnoth.mobrules.rule.Affix.Roll roll, MobContext c, List<String> applied) {
         List<Rule> pool = new ArrayList<>();
-        for (Rule r : RuleManager.rules()) {
-            if (r.affix == null || applied.contains(r.id.toString()) || r.affix.weight() <= 0) continue;
+        for (Rule r : RuleManager.affixes()) {
+            if (applied.contains(r.id.toString()) || r.affix.weight() <= 0) continue;
             if (r.affix.pools().stream().noneMatch(roll.pools()::contains)) continue;
             if (!r.conditions.test(c)) continue;
             pool.add(r);
@@ -184,7 +176,7 @@ public final class RuleEngine {
 
     // ------------------------------------------------------------------ abilities
 
-    private static final class AbilityState {
+    static final class AbilityState {
         final Map<com.kragnoth.mobrules.rule.Ability, Long> next = new java.util.IdentityHashMap<>();
         com.kragnoth.mobrules.rule.Ability pending;
         LivingEntity pendingTarget;
@@ -194,7 +186,12 @@ public final class RuleEngine {
         com.kragnoth.mobrules.rule.Ability live;
     }
 
-    private static final Map<Mob, AbilityState> ABILITIES = new WeakHashMap<>();
+    private static AbilityState abilities(Mob mob) {
+        MobRuntime rt = mob.getData(MobRulesAttachments.RUNTIME);
+        if (rt.abilities == null) rt.abilities = new AbilityState();
+        return rt.abilities;
+    }
+
     private record TempBlock(ServerLevel level, net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.Block block, long at) {}
     private static final List<TempBlock> TEMP_BLOCKS = new ArrayList<>();
 
@@ -206,12 +203,12 @@ public final class RuleEngine {
 
         @Override
         public void shield(Mob mob, int ticks) {
-            ABILITIES.computeIfAbsent(mob, m -> new AbilityState()).shieldUntil = mob.level().getGameTime() + ticks;
+            abilities(mob).shieldUntil = mob.level().getGameTime() + ticks;
         }
     };
 
     private static void tickAbilities(Mob mob, ServerLevel level) {
-        AbilityState st = ABILITIES.computeIfAbsent(mob, m -> new AbilityState());
+        AbilityState st = abilities(mob);
         long now = level.getGameTime();
         if (st.shieldUntil > now && now % 4 == 0) {
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.ENCHANTED_HIT, mob.getX(), mob.getY() + mob.getBbHeight() / 2, mob.getZ(), 4,
@@ -290,64 +287,68 @@ public final class RuleEngine {
 
     /** Rules applied to this mob that still exist after the last reload. */
     public static List<Rule> rulesOf(Entity e) {
-        if (!(e instanceof Mob mob) || !mob.hasData(MobRulesAttachments.APPLIED)) return List.of();
-        Resolved r = RESOLVED.get(mob);
-        if (r == null || r.generation != RuleManager.generation()) {
-            List<Rule> list = new ArrayList<>();
-            for (String id : mob.getData(MobRulesAttachments.APPLIED)) {
-                Rule rule = RuleManager.get(id);
-                if (rule != null) list.add(rule);
-            }
-            r = new Resolved(RuleManager.generation(), List.copyOf(list));
-            RESOLVED.put(mob, r);
+        if (!(e instanceof Mob mob)) return List.of();
+        List<String> applied = mob.getExistingDataOrNull(MobRulesAttachments.APPLIED);
+        return applied == null || applied.isEmpty() ? List.of() : runtime(mob).rules;
+    }
+
+    /** The mob's runtime state, brought up to date if rules were applied or reloaded since. */
+    private static MobRuntime runtime(Mob mob) {
+        MobRuntime rt = mob.getData(MobRulesAttachments.RUNTIME);
+        if (rt.generation == RuleManager.generation()) return rt;
+        List<Rule> list = new ArrayList<>();
+        rt.ticks = false;
+        BossBarSpec bar = null;
+        for (String id : mob.getData(MobRulesAttachments.APPLIED)) {
+            Rule rule = RuleManager.get(id);
+            if (rule == null) continue;
+            list.add(rule);
+            rt.ticks |= rule.needsTick();
+            if (rule.bossBar != null) bar = rule.bossBar;
         }
-        return r.rules;
+        rt.rules = List.copyOf(list);
+        rt.generation = RuleManager.generation();
+        if (bar == null) {
+            if (rt.bar != null) rt.bar.removeAllPlayers();
+            rt.bar = null;
+        } else if (rt.bar == null) {
+            rt.bar = new ServerBossEvent(java.util.UUID.randomUUID(), mob.getDisplayName(), bar.color, bar.style);
+            rt.bar.setDarkenScreen(bar.darkenSky);
+        }
+        return rt;
     }
 
     /** Goals, ticking and boss bars. Not saved, so this runs every time the mob is loaded. */
     private static void setupRuntime(Mob mob) {
-        Set<String> done = SETUP.computeIfAbsent(mob, m -> new HashSet<>());
-        for (Rule rule : rulesOf(mob)) {
-            if (!done.add(rule.id.toString())) continue;
-            if (rule.behavior != null && rule.behavior.hostileTo != null && mob instanceof PathfinderMob pm) {
-                var matcher = rule.behavior.hostileTo;
-                mob.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(mob, LivingEntity.class, 10, true, false,
-                        (t, lvl) -> matcher.matches(t.getType().builtInRegistryHolder())
-                                && !(t instanceof Player p && (p.isCreative() || p.isSpectator()))));
-                if (!(mob instanceof Enemy)) {
-                    if (mob.getAttribute(Attributes.ATTACK_DAMAGE) != null) {
-                        mob.goalSelector.addGoal(1, new MeleeAttackGoal(pm, 1.25, false));
-                    } else {
-                        mob.goalSelector.addGoal(1, new FixedDamageMeleeGoal(pm, 1.25, (float) rule.behavior.attackDamage));
-                    }
-                }
-            }
-            if (rule.needsTick()) TICKING.add(mob);
-            if (rule.bossBar != null && !BARS.containsKey(mob)) {
-                BossBarSpec spec = rule.bossBar;
-                ServerBossEvent bar = new ServerBossEvent(java.util.UUID.randomUUID(), mob.getDisplayName(), spec.color, spec.style);
-                bar.setDarkenScreen(spec.darkenSky);
-                BARS.put(mob, bar);
+        MobRuntime rt = runtime(mob);
+        for (Rule rule : rt.rules) {
+            if (rule.behavior == null || rule.behavior.hostileTo == null || !(mob instanceof PathfinderMob pm)) continue;
+            if (!rt.goals.add(rule.id.toString())) continue;
+            var matcher = rule.behavior.hostileTo;
+            mob.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(mob, LivingEntity.class, 10, true, false,
+                    (t, lvl) -> matcher.matches(t.getType().builtInRegistryHolder())
+                            && !(t instanceof Player p && (p.isCreative() || p.isSpectator()))));
+            if (mob instanceof Enemy) continue;
+            if (mob.getAttribute(Attributes.ATTACK_DAMAGE) != null) {
+                mob.goalSelector.addGoal(1, new MeleeAttackGoal(pm, 1.25, false));
+            } else {
+                mob.goalSelector.addGoal(1, new FixedDamageMeleeGoal(pm, 1.25, (float) rule.behavior.attackDamage));
             }
         }
     }
 
     static void onLeave(EntityLeaveLevelEvent event) {
         if (!(event.getEntity() instanceof Mob mob)) return;
-        TICKING.remove(mob);
-        ServerBossEvent bar = BARS.remove(mob);
-        if (bar != null) bar.removeAllPlayers();
+        MobRuntime rt = mob.getExistingDataOrNull(MobRulesAttachments.RUNTIME);
+        if (rt == null) return;
+        if (rt.bar != null) rt.bar.removeAllPlayers();
+        rt.bar = null;
+        rt.generation = -1;
     }
 
     static void onServerStopped(ServerStoppedEvent event) {
         PENDING.clear();
-        TICKING.clear();
-        RESOLVED.clear();
-        SETUP.clear();
-        ABILITIES.clear();
         WorldEvents.clear();
-        BARS.values().forEach(ServerBossEvent::removeAllPlayers);
-        BARS.clear();
     }
 
     // ------------------------------------------------------------------ spawn control
@@ -356,28 +357,35 @@ public final class RuleEngine {
         // world generation runs off-thread in a region; skip spawn control there to stay safe
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Mob mob = event.getEntity();
+        List<Rule> rules = RuleManager.spawnControl(mob.getType());
+        if (rules.isEmpty()) return;
         MobContext c = null;
-        for (Rule rule : RuleManager.rules()) {
-            if (rule.spawn == null) continue;
+        for (Rule rule : rules) {
+            if (!rule.spawn.covers(event.getSpawnType())) continue;
             if (c == null) c = new MobContext(mob, level);
-            if (!rule.conditions.test(c)) continue;
-            if (rule.spawn.denies(c, event.getSpawnType())) {
-                event.setSpawnCancelled(true);
-                if (MobRulesConfig.DEBUG.get()) {
-                    MobRules.LOGGER.info("[Mob Rules] {} blocked {} ({}) at {}", rule.id, mob.getType().getDescriptionId(),
-                            event.getSpawnType(), mob.blockPosition());
-                }
-                return;
+            if (!rule.conditions.test(c) || !rule.spawn.denies(c)) continue;
+            event.setSpawnCancelled(true);
+            // Also skip finalizeSpawn: that is where husks, drowned, spiders and baby zombies add a mount or rider to
+            // the world, which would stay behind without them.
+            event.setCanceled(true);
+            if (MobRulesConfig.DEBUG.get()) {
+                MobRules.LOGGER.info("[Mob Rules] {} blocked {} ({}) at {}", rule.id, mob.getType().getDescriptionId(),
+                        event.getSpawnType(), mob.blockPosition());
             }
+            return;
         }
     }
 
     // ------------------------------------------------------------------ per-tick effects
 
     static void onEntityTick(EntityTickEvent.Post event) {
-        if (!(event.getEntity() instanceof Mob mob) || !TICKING.contains(mob) || mob.level().isClientSide()) return;
-        if (!mob.isAlive()) return;
-        for (Rule rule : rulesOf(mob)) {
+        if (!(event.getEntity() instanceof Mob mob)) return;
+        MobRuntime rt = mob.getExistingDataOrNull(MobRulesAttachments.RUNTIME);
+        if (rt == null) return;
+        if (rt.generation != RuleManager.generation()) runtime(mob);
+        if (!rt.ticks || !(mob.level() instanceof ServerLevel level) || !mob.isAlive()) return;
+        boolean abilities = false;
+        for (Rule rule : rt.rules) {
             Combat c = rule.combat;
             if (c != null) {
                 if (c.regenAmount > 0 && mob.tickCount % c.regenInterval == 0 && mob.getHealth() < mob.getMaxHealth()) {
@@ -385,20 +393,20 @@ public final class RuleEngine {
                 }
                 if (mob.isOnFire()) {
                     if (c.fireImmune) mob.clearFire();
-                    else if (c.sunImmune && mob.level().isBrightOutside() && mob.level().canSeeSky(mob.blockPosition())
-                            && !mob.isInLava() && !mob.isInWater()) mob.clearFire();
+                    else if (c.sunImmune && sunBurns(level, mob)) mob.clearFire();
                 }
             }
+            if (rule.particles != null) rule.particles.tick(mob);
+            abilities |= !rule.abilities.isEmpty();
         }
-        for (Rule rule : rulesOf(mob)) if (rule.particles != null) rule.particles.tick(mob);
-        for (Rule rule : rulesOf(mob)) {
-            if (!rule.abilities.isEmpty()) {
-                tickAbilities(mob, (ServerLevel) mob.level());
-                break;
-            }
-        }
-        ServerBossEvent bar = BARS.get(mob);
-        if (bar != null && mob.tickCount % 5 == 0) updateBar(mob, bar);
+        if (abilities) tickAbilities(mob, level);
+        if (rt.bar != null && mob.tickCount % 5 == 0) updateBar(mob, rt.bar);
+    }
+
+    /** Whether the sun sets undead alight here. An environment attribute since 26.1, so dimensions can turn it on or off. */
+    private static boolean sunBurns(ServerLevel level, Mob mob) {
+        return !mob.isInLava() && !mob.isInWater() && level.canSeeSky(mob.blockPosition())
+                && level.environmentAttributes().getValue(EnvironmentAttributes.MONSTERS_BURN, mob.position());
     }
 
     private static void updateBar(Mob mob, ServerBossEvent bar) {
@@ -426,7 +434,8 @@ public final class RuleEngine {
         float amount = event.getAmount();
         boolean changed = false;
         if (target instanceof Mob sm) {
-            AbilityState as = ABILITIES.get(sm);
+            MobRuntime rt = sm.getExistingDataOrNull(MobRulesAttachments.RUNTIME);
+            AbilityState as = rt == null ? null : rt.abilities;
             if (as != null && as.shieldUntil > sm.level().getGameTime() && !src.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) {
                 event.setCanceled(true);
                 sm.level().playSound(null, sm.getX(), sm.getY(), sm.getZ(), net.minecraft.sounds.SoundEvents.SHIELD_BLOCK, net.minecraft.sounds.SoundSource.HOSTILE, 1f, 1f);

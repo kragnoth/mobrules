@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -55,7 +55,7 @@ public final class Nemesis {
     public final List<ItemSpec> reward;
     public final double xpPerLevel;
 
-    private Nemesis(JsonObject o, RegistryAccess reg, String p) {
+    private Nemesis(JsonObject o, HolderLookup.Provider reg, String p) {
         names = o.has("names") ? Json.strings(o.get("names"), p + ".names") : NAMES;
         taunts = o.has("taunts") ? Json.strings(o.get("taunts"), p + ".taunts") : TAUNTS;
         String t = Json.string(o, "title", p);
@@ -88,7 +88,7 @@ public final class Nemesis {
         reward = r;
     }
 
-    public static Nemesis parse(JsonElement e, RegistryAccess reg, String p) {
+    public static Nemesis parse(JsonElement e, HolderLookup.Provider reg, String p) {
         JsonObject o = e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean() ? new JsonObject() : Json.object(e, p);
         Json.checkKeys(o, p, KEYS);
         return new Nemesis(o, reg, p);
