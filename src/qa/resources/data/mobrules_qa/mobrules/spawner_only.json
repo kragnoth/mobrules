@@ -1,0 +1,1 @@
+{ "conditions": { "has_tags": "qa_only" }, "add_tags": ["qa_only_hit"], "spawner": { "mob": "minecraft:pig", "players": { "has_tags": "nobody" } } }

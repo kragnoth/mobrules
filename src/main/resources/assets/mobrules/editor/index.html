@@ -728,6 +728,7 @@ function summaryBox() {
   const chance = get(["conditions", "chance"]), spn = get(["spawner"]), blk = get(["spawn", "block"]), cap = get(["spawn", "max_nearby"]);
   const lines = [];
   if (blk) lines.push(`<b>Blocks</b> ${esc(name)} world spawns where the conditions match.`);
+  else if (spn && !spn.apply_to_others) lines.push(`Only changes the mobs its own spawner makes. Other ${esc(name)}s are left alone.`);
   else lines.push(`Changes ${chance !== undefined && chance < 1 ? Math.round(chance * 100) + "% of " : "every "}${esc(name)} that spawns where the conditions match. ${esc(vanillaSpawns(mob))}`);
   if (cap) lines.push(`Stops world spawns once ${cap.count} are within ${cap.radius || 48} blocks.`);
   if (spn) {
@@ -1065,7 +1066,7 @@ function tabQuick(f) {
     row("Biomes", picker({ kind: "biomes", value: get(["conditions", "biomes"]), onChange: (v) => set(["conditions", "biomes"], v), placeholder: "any biome" })),
     row("Inside structures", picker({ kind: "structures", value: get(["conditions", "structures"]), onChange: (v) => set(["conditions", "structures"], v), placeholder: "anywhere" })),
     row("Chance", numIn(get(["conditions", "chance"]), (n) => set(["conditions", "chance"], n), "0.01", "1 = every matching mob"), h(`<span class="lbl">of matching mobs get this rule</span>`)),
-    row("", chk(!!get(["spawner"]), "Also spawn extra ones with its own spawner (settings in Spawning)", (b) => { set(["spawner"], b ? { mob: previewMob(), interval: 600, attempts: 2, max_nearby: { count: 3, radius: 64 } } : undefined); if (b && !get(["conditions", "mobs"])) set(["conditions", "mobs"], [previewMob()]); })),
+    row("", chk(!!get(["spawner"]), "Also spawn extra ones with its own spawner (settings in Spawning)", (b) => { set(["spawner"], b ? { mob: previewMob(), apply_to_others: true, interval: 600, attempts: 2, max_nearby: { count: 3, radius: 64 } } : undefined); if (b && !get(["conditions", "mobs"])) set(["conditions", "mobs"], [previewMob()]); })),
   ));
   const flags = [["glowing", "Glowing"], ["persistent", "Never despawns"], ["silent", "Silent"]];
   f.append(field("Toughness and extras", null,
@@ -1145,6 +1146,7 @@ function tabSpawning(f) {
   const spBox = field("Custom spawner", "Spawns this mob near players wherever this rule's conditions pass, on any floor level, so it works inside structures like mazes and dungeons. Set the structure, biome, light or nearby blocks in Who and where.",
     row("", chk(spOn, "Spawn this mob with its own spawner", (b) => { set(sp, b ? { mob: previewMob(), interval: 600, attempts: 2, max_nearby: { count: 3, radius: 64 } } : undefined); if (b && !get(["conditions", "mobs"])) set(["conditions", "mobs"], [previewMob()]); renderTab(); })),
     spOn ? row("Mob", picker({ kind: "mob", value: get([...sp, "mob"]), multi: false, onChange: (v) => set([...sp, "mob"], v) })) : null,
+    spOn ? row("", chk(get([...sp, "apply_to_others"]), "Also change matching mobs this spawner didn't make (natural spawns, spawn eggs...)", (b) => set([...sp, "apply_to_others"], b || undefined))) : null,
     spOn ? row("How often", h(`<span class="lbl">every</span>`), bind([...sp, "interval"], numIn, "1", "200"), h(`<span class="lbl">ticks, try</span>`), bind([...sp, "attempts"], numIn, "1", "4"), h(`<span class="lbl">spots, each with chance</span>`), bind([...sp, "chance"], numIn, "0.05", "1")) : null,
     spOn ? row("Distance from player", bind([...sp, "distance"], rangeEdit), h(`<span class="lbl">floors searched up and down</span>`), bind([...sp, "vertical_range"], numIn, "1", "24")) : null,
     spOn ? row("Group size", bind([...sp, "group"], numSpec, { step: "1", placeholder: "1" })) : null,
@@ -1633,7 +1635,7 @@ function presetRule(kind) {
       boss_bar: { color: "red", style: "notched_10" }, on_death: { lightning: true }, particles: { type: "minecraft:soul_fire_flame" }, loot: { xp: { add: 200 } } },
     hostile: { conditions: { mobs: ["minecraft:cow"] }, _editor: { mob: "minecraft:cow" }, behavior: { hostile_to: ["minecraft:player"], attack_damage: 3 }, attributes: { movement_speed: { multiply: 1.3 } } },
     swarm: { conditions: { mobs: ["minecraft:silverfish"] }, _editor: { mob: "minecraft:silverfish" }, attributes: { max_health: { multiply: 0.5 } },
-      spawner: { mob: "minecraft:silverfish", interval: 400, attempts: 1, group: [2, 4], max_nearby: { count: 8, radius: 48 } }, on_death: { summon: [{ mob: "minecraft:silverfish", count: 1, chance: 0.3 }] } },
+      spawner: { mob: "minecraft:silverfish", apply_to_others: true, interval: 400, attempts: 1, group: [2, 4], max_nearby: { count: 8, radius: 48 } }, on_death: { summon: [{ mob: "minecraft:silverfish", count: 1, chance: 0.3 }] } },
   };
   const out = Object.assign(base, JSON.parse(JSON.stringify(P[kind] || {})));
   if (out.conditions && out.conditions.mobs) out._editor = { ...out._editor, mob: out._editor && out._editor.mob || out.conditions.mobs[0] };

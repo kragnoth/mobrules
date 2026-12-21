@@ -24,7 +24,7 @@ doppelganger rendering) has not been run.
 ## Spawning on 26.1
 
 - **`spawn_monsters`:** 26.1 split this gamerule off `spawn_mobs`. Custom spawners obey both for monsters.
-- **Blocked spawns skip `finalizeSpawn`:** husks (camel husk + parched), drowned (zombie nautilus), spiders and baby
+- **Blocked spawns skip `finalizeSpawn`:** husks (camel husk + parched), drowned (zombie nautilus) and baby
   zombies add their mount or rider to the world there, so blocking only the mob left the rest behind.
 - **Sunburn:** vanilla now reads the `gameplay/monsters_burn` environment attribute. `sun_immune` follows it, so it
   works in dimensions that turn burning on or off.
@@ -50,8 +50,10 @@ doppelganger rendering) has not been run.
 
 ## Worlds upgraded from 1.21.1
 
-- The list of rules applied to a mob is stored differently, so with `processExisting` on (the default) existing mobs
-  are checked again. Attribute changes replace the 1.21.1 ones instead of stacking; random gear and names are rolled again.
+- The list of rules applied to a mob was a bare list; attachments must be compounds now. `mixin/EntityMixin` reads the
+  old list when a mob loads, so old mobs aren't checked again. NeoForge may log one type warning per old mob, the first
+  time it loads.
+- If such a mob is rechecked by hand, attribute changes replace the 1.21.1 ones instead of stacking.
 - World events that were running are forgotten.
 
 ## Test in game

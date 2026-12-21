@@ -81,10 +81,10 @@ public final class RuleManager extends SimpleJsonResourceReloadListener<JsonElem
         return affixes;
     }
 
-    /** Rules to test on a new mob of this type, in order. Affix rules are only ever rolled, so they aren't listed. */
+    /** Rules to test on a new mob of this type, in order. Leaves out affixes (only ever rolled) and rules that are just for their own spawner's mobs. */
     static List<Rule> forType(EntityType<?> type) {
         List<Rule> l = BY_TYPE.get(type);
-        if (l == null) BY_TYPE.put(type, l = rules.stream().filter(r -> r.affix == null && r.conditions.couldMatch(type)).toList());
+        if (l == null) BY_TYPE.put(type, l = rules.stream().filter(r -> !r.onlyOnRequest() && r.conditions.couldMatch(type)).toList());
         return l;
     }
 

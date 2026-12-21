@@ -45,15 +45,19 @@ import org.jspecify.annotations.Nullable;
  *   "group": [1, 3],
  *   "max_nearby": { "count": 6, "radius": 64 },
  *   "placement": "ground",         // ground | water | air
+ *   "apply_to_others": false,      // also apply this rule to matching mobs the spawner didn't make
  *   "vanilla_checks": true         // also obey the mob's own spawn rules (darkness for monsters...)
  * }
  * </pre>
- * Spawned mobs count as natural spawns and then get the rest of this rule like any other match.
+ * Spawned mobs count as natural spawns and get the rest of this rule. Other mobs that meet the conditions don't,
+ * unless {@code "apply_to_others": true}.
  */
 public final class Spawner {
     public final EntityType<?> mob;
     int interval = 600, attempts = 2, verticalRange = 24, maxNearby = 3;
     boolean persistent;
+    /** Off: the rule is only for the mobs this spawner makes. */
+    public boolean applyToOthers;
     double chance = 1, minDist = 24, maxDist = 64, nearbyRadius = 64;
     NumberSpec group = NumberSpec.constant(1);
     String placement = "ground";
@@ -68,7 +72,7 @@ public final class Spawner {
     public static Spawner parse(JsonElement e, String path) {
         JsonObject o = Json.object(e, path);
         Json.checkKeys(o, path, Set.of("mob", "interval", "attempts", "chance", "distance", "vertical_range", "group",
-                "max_nearby", "placement", "vanilla_checks", "persistent", "players"));
+                "max_nearby", "placement", "vanilla_checks", "persistent", "players", "apply_to_others"));
         String id = Json.string(o, "mob", path);
         if (id == null) throw new RuleException(path, "needs \"mob\"");
         Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(id));
@@ -95,6 +99,7 @@ public final class Spawner {
             s.placement = p.toLowerCase(Locale.ROOT);
             if (!Set.of("ground", "water", "air").contains(s.placement)) throw new RuleException(path + ".placement", "use ground, water or air");
         }
+        s.applyToOthers = Json.bool(o, "apply_to_others", false, path);
         s.vanillaChecks = Json.bool(o, "vanilla_checks", true, path);
         if (o.has("players")) {
             JsonObject pl = Json.object(o.get("players"), path + ".players");

@@ -1,4 +1,4 @@
-{ "conditions": { "spawn_types": "natural", "height": { "min": 190 } }, "add_tags": ["qa_spawned"], "persistent": true,
+{ "conditions": { "height": { "min": 190 } }, "add_tags": ["qa_spawned"], "persistent": true,
   "equipment": { "head": "minecraft:iron_helmet" }, "attributes": { "max_health": { "add": 10 } },
   "spawner": { "mob": "minecraft:zombie", "interval": 20, "attempts": 8, "distance": { "min": 3, "max": 10 }, "vertical_range": 6,
                "max_nearby": { "count": 12, "radius": 24 }, "vanilla_checks": false, "players": { "has_tags": "qa_spawner" } } }

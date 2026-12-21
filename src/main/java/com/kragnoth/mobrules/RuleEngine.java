@@ -112,7 +112,7 @@ public final class RuleEngine {
         List<Rule> candidates = only != null ? List.of(only) : forced != null ? RuleManager.rules() : RuleManager.forType(mob.getType());
         for (Rule rule : candidates) {
             if (rule.group != null && groups.contains(rule.group)) continue;
-            if (only == null && rule.affix != null && rule != forced) continue;
+            if (only == null && rule != forced && rule.onlyOnRequest()) continue;
             if (only == null && rule != forced && !rule.conditions.test(c)) continue;
             try {
                 rule.apply(c);
@@ -365,7 +365,7 @@ public final class RuleEngine {
             if (c == null) c = new MobContext(mob, level);
             if (!rule.conditions.test(c) || !rule.spawn.denies(c)) continue;
             event.setSpawnCancelled(true);
-            // Also skip finalizeSpawn: that is where husks, drowned, spiders and baby zombies add a mount or rider to
+            // Also skip finalizeSpawn: that is where husks, drowned and baby zombies add a mount or rider to
             // the world, which would stay behind without them.
             event.setCanceled(true);
             if (MobRulesConfig.DEBUG.get()) {

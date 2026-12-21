@@ -225,6 +225,21 @@ final class QaSuite {
             Zombie copy = EntityType.ZOMBIE.create(level, EntitySpawnReason.LOAD);
             MobNbt.load(copy, saved);
             check("applied rules survive save and load", copy.getData(MobRulesAttachments.APPLIED).contains("mobrules_qa:stats") && copy.getMaxHealth() == 40, copy.getData(MobRulesAttachments.APPLIED));
+            // the same mob as 1.21.1 saved it
+            net.minecraft.nbt.ListTag old = new net.minecraft.nbt.ListTag();
+            old.add(net.minecraft.nbt.StringTag.valueOf("mobrules_qa:stats"));
+            saved.getCompoundOrEmpty("neoforge:attachments").put("mobrules:applied", old);
+            Zombie upgraded = EntityType.ZOMBIE.create(level, EntitySpawnReason.LOAD);
+            MobNbt.load(upgraded, saved);
+            check("applied rules from a 1.21.1 world are kept", upgraded.hasData(MobRulesAttachments.APPLIED) && upgraded.getData(MobRulesAttachments.APPLIED).equals(List.of("mobrules_qa:stats"))
+                    && RuleEngine.rulesOf(upgraded).size() == 1, upgraded.getData(MobRulesAttachments.APPLIED));
+            clear();
+            far = spawn(EntityType.PIG, 4, 4, "qa_only");
+            near = spawn(EntityType.PIG, 8, 4, "qa_others");
+        });
+        step(3, "spawner rules", () -> {
+            check("a spawner rule leaves other matching mobs alone", !far.entityTags().contains("qa_only_hit"), far.entityTags());
+            check("apply_to_others brings them in", near.entityTags().contains("qa_others_hit"), near.entityTags());
             clear();
         });
         step(2, "reload", () -> {

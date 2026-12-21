@@ -4,6 +4,10 @@
 - Ported to Minecraft 26.1.2 / NeoForge 26.1.2.130 (Java 25). Same features; see `docs/PORT_26.1.2.md`.
 - 1.21.1 rules keep working: `generic.` / `player.` attribute ids and the `spawn_egg` spawn type are still accepted.
 - `nbt` is merged into the mob's saved data; on 26.1 loading it alone would reset everything it doesn't mention.
+- **Changed:** a rule with a `spawner` now only applies to the mobs that spawner makes. Before, every other mob that met
+  its conditions got the rule too. For the old behaviour, including rules made with the editor's "Also spawn extra ones"
+  checkbox, add `"apply_to_others": true` inside `spawner`.
+- Mobs in worlds from 1.21.1 keep the rules they had, instead of being checked again and re-rolling gear and names.
 - Custom spawners obey the new `spawn_monsters` gamerule.
 - Blocking a spawn no longer leaves its mount or rider behind (camel husks, zombie nautiluses, jockeys).
 - `sun_immune` follows 26.1's `monsters_burn` environment attribute.

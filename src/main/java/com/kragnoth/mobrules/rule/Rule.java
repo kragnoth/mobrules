@@ -140,6 +140,11 @@ public final class Rule {
         return new Rule(id, o, registries);
     }
 
+    /** Rolled, or only for a spawner's own mobs: never picked up just because a new mob meets the conditions. */
+    public boolean onlyOnRequest() {
+        return affix != null || (spawner != null && !spawner.applyToOthers);
+    }
+
     /** Does this rule need anything after the spawn-time changes (events, goals, ticking)? */
     public boolean hasRuntime() {
         return combat != null || behavior != null || loot != null || bossBar != null;
