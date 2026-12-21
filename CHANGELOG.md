@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2
+- Blocking or capping zombies no longer leaves the chicken of a blocked chicken jockey behind.
+- `near_blocks` and custom spawners are much faster: blocks are searched by chunk section, and a spawner checks the place before it builds a mob.
+
 ## 0.7.1
 - Spawner `players` filter: `has_tags` / `lacks_tags` on the player the spawner runs around.
 

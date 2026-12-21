@@ -358,11 +358,13 @@ public final class RuleEngine {
         Mob mob = event.getEntity();
         MobContext c = null;
         for (Rule rule : RuleManager.rules()) {
-            if (rule.spawn == null) continue;
+            if (rule.spawn == null || !rule.spawn.covers(event.getSpawnType())) continue;
             if (c == null) c = new MobContext(mob, level);
             if (!rule.conditions.test(c)) continue;
-            if (rule.spawn.denies(c, event.getSpawnType())) {
+            if (rule.spawn.denies(c)) {
                 event.setSpawnCancelled(true);
+                // Also skip finalizeSpawn: baby zombies add their chicken to the world there, and it would stay behind.
+                event.setCanceled(true);
                 if (MobRulesConfig.DEBUG.get()) {
                     MobRules.LOGGER.info("[Mob Rules] {} blocked {} ({}) at {}", rule.id, mob.getType().getDescriptionId(),
                             event.getSpawnType(), mob.blockPosition());
