@@ -1,0 +1,1 @@
+{ "name": "QA Moon", "start_message": "rises", "end_message": "sets", "sound": "minecraft:entity.wither.spawn", "boss_bar": "blue", "lasts": 400 }

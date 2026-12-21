@@ -1,0 +1,1 @@
+{ "priority": 100, "conditions": { "spawn_types": "natural", "categories": "monster", "height": { "max": 150 } }, "add_tags": ["qa_natural"] }

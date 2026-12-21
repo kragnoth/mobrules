@@ -1,0 +1,7 @@
+{ "conditions": { "has_tags": "qa_stats" },
+  "attributes": { "generic.max_health": { "multiply": 2 }, "minecraft:generic.armor": { "add": 4 }, "scale": { "set": 1.5 } },
+  "name": { "text": "QA {mob}", "color": "gold" }, "effects": ["minecraft:speed"],
+  "equipment": { "clear": true, "drop_chance": 0,
+    "head": { "item": "minecraft:leather_helmet", "dye": "#7F3FB2", "name": "Lid", "unbreakable": true, "enchantments": { "minecraft:protection": 2 },
+              "trim": { "material": "minecraft:gold", "pattern": "minecraft:coast" } },
+    "mainhand": "minecraft:iron_sword{damage:10}" } }

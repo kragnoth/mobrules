@@ -17,6 +17,18 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
+// QA harness: a separate test mod (never in the release jar) run on a headless dedicated server: ./gradlew runQaServer
+sourceSets {
+    qa {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+configurations {
+    qaImplementation.extendsFrom(implementation)
+    qaCompileOnly.extendsFrom(compileOnly)
+}
+
 neoForge {
     version = project.neo_version
 
@@ -32,9 +44,16 @@ neoForge {
             server()
             programArgument '--nogui'
         }
+        qaServer {
+            server()
+            programArgument '--nogui'
+            gameDirectory = project.file('run-qa')
+            sourceSet = sourceSets.qa
+            systemProperty 'mobrules.qa.examples', project.file('examples/mobrules_examples/data').absolutePath
+        }
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
-            logLevel = org.slf4j.event.Level.DEBUG
+            logLevel = org.slf4j.event.Level.INFO
         }
     }
 
@@ -42,8 +61,16 @@ neoForge {
         "${mod_id}" {
             sourceSet(sourceSets.main)
         }
+        mobrules_qa {
+            sourceSet(sourceSets.qa)
+        }
     }
+    addModdingDependenciesTo(sourceSets.qa)
 }
+
+// Each run loads its own mods: QA has both, the others only Mob Rules.
+neoForge.runs.configureEach { it.loadedMods = [neoForge.mods.getByName(mod_id)] }
+neoForge.runs.named('qaServer').configure { it.loadedMods = [neoForge.mods.getByName(mod_id), neoForge.mods.getByName('mobrules_qa')] }
 
 tasks.named('processResources', ProcessResources).configure {
     var replaceProperties = [

@@ -1,0 +1,13 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+[[mods]]
+modId="mobrules_qa"
+version="1.0.0"
+displayName="Mob Rules QA harness"
+[[dependencies.mobrules_qa]]
+modId="mobrules"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"

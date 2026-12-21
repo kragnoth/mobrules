@@ -1,0 +1,1 @@
+{ "conditions": { "has_tags": "qa_near", "near_blocks": { "blocks": "minecraft:gold_block", "radius": 9, "count": 2 } }, "add_tags": ["qa_near_ok"] }

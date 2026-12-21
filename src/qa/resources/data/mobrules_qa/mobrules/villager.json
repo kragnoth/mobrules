@@ -1,0 +1,1 @@
+{ "conditions": { "has_tags": "qa_villager" }, "variant": { "villager_profession": "minecraft:farmer", "villager_type": "minecraft:taiga" } }
