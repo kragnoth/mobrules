@@ -13,7 +13,7 @@ public final class MobRulesAttachments {
 
     /** Ids of the rules applied to a mob. Present (even if empty) once the mob has been checked. */
     public static final Supplier<AttachmentType<List<String>>> APPLIED = TYPES.register("applied",
-            () -> AttachmentType.<List<String>>builder(() -> List.of()).serialize(Codec.STRING.listOf()).build());
+            () -> AttachmentType.<List<String>>builder(() -> List.of()).serialize(Codec.STRING.listOf().fieldOf("rules")).build());
 
     static void register(IEventBus modBus) {
         TYPES.register(modBus);

@@ -11,7 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
@@ -21,9 +21,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.SpawnPlacements;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.event.EventHooks;
@@ -69,7 +69,7 @@ public final class Spawner {
                 "max_nearby", "placement", "vanilla_checks", "persistent", "players"));
         String id = Json.string(o, "mob", path);
         if (id == null) throw new RuleException(path, "needs \"mob\"");
-        Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse(id));
+        Optional<EntityType<?>> type = BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(id));
         if (type.isEmpty()) throw new RuleException(path + ".mob", "unknown mob '" + id + "'");
         Spawner s = new Spawner(type.get());
         s.interval = Math.max(20, (int) Json.number(o, "interval", 600, path));
@@ -105,15 +105,15 @@ public final class Spawner {
 
     public void tick(ServerLevel level, ServerPlayer player, Rule rule) {
         if (player.isSpectator()) return;
-        for (String t : playerHasTags) if (!player.getTags().contains(t)) return;
-        for (String t : playerLacksTags) if (player.getTags().contains(t)) return;
+        for (String t : playerHasTags) if (!player.entityTags().contains(t)) return;
+        for (String t : playerLacksTags) if (player.entityTags().contains(t)) return;
         if ((level.getGameTime() + player.getId() * 7L) % interval != 0) return;
-        if (!level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) return;
+        if (!level.getGameRules().get(GameRules.SPAWN_MOBS)) return;
         if (mob.getCategory() == MobCategory.MONSTER && level.getDifficulty() == Difficulty.PEACEFUL) return;
         RandomSource r = level.getRandom();
         int cap = com.kragnoth.mobrules.MobRulesConfig.SPAWNER_CAP.get();
         if (level.getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(128),
-                m -> m.getPersistentData().getBoolean("mobrules_spawner")).size() >= cap) return;
+                m -> m.getPersistentData().getBooleanOr("mobrules_spawner", false)).size() >= cap) return;
         for (int a = 0; a < attempts; a++) {
             if (chance < 1 && r.nextDouble() >= chance) continue;
             double ang = r.nextDouble() * Math.PI * 2, dist = minDist + r.nextDouble() * Math.max(0, maxDist - minDist);
@@ -123,7 +123,7 @@ public final class Spawner {
             if (at == null) continue;
             if (level.getNearestPlayer(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, minDist, false) != null) continue;
             if (maxNearby >= 0 && level.getEntitiesOfClass(Mob.class, new AABB(at).inflate(nearbyRadius), m -> m.getType() == mob).size() >= maxNearby) return;
-            if (vanillaChecks && !SpawnPlacements.checkSpawnRules(mob, level, MobSpawnType.NATURAL, at, r)) continue;
+            if (vanillaChecks && !SpawnPlacements.checkSpawnRules(mob, level, EntitySpawnReason.NATURAL, at, r)) continue;
             spawnGroup(level, at, rule, r);
         }
     }
@@ -136,13 +136,13 @@ public final class Spawner {
                 at = first.offset(r.nextInt(5) - 2, 0, r.nextInt(5) - 2);
                 if (!fits(level, at)) continue;
             }
-            Entity e = mob.create(level);
+            Entity e = mob.create(level, EntitySpawnReason.NATURAL);
             if (!(e instanceof Mob m)) {
                 if (e != null) e.discard();
                 return;
             }
-            m.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, r.nextFloat() * 360f, 0f);
-            if (vanillaChecks && !m.checkSpawnRules(level, MobSpawnType.NATURAL)) {
+            m.snapTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, r.nextFloat() * 360f, 0f);
+            if (vanillaChecks && !m.checkSpawnRules(level, EntitySpawnReason.NATURAL)) {
                 m.discard();
                 continue;
             }
@@ -150,7 +150,7 @@ public final class Spawner {
                 m.discard();
                 continue;
             }
-            EventHooks.finalizeMobSpawn(m, level, level.getCurrentDifficultyAt(at), MobSpawnType.NATURAL, null);
+            EventHooks.finalizeMobSpawn(m, level, level.getCurrentDifficultyAt(at), EntitySpawnReason.NATURAL, null);
             MobContext ctx = new MobContext(m, level);
             if (m.isSpawnCancelled() || !rule.conditions.test(ctx)) {
                 m.discard();
@@ -164,9 +164,8 @@ public final class Spawner {
             if (!persistent) {
                 // spawner mobs despawn like normal ones, even if a rule made them persistent
                 CompoundTag t = new CompoundTag();
-                m.addAdditionalSaveData(t);
                 t.putBoolean("PersistenceRequired", false);
-                m.readAdditionalSaveData(t);
+                MobNbt.merge(m, t);
             }
         }
     }
@@ -174,7 +173,7 @@ public final class Spawner {
     /** Collects every valid floor in the column (so underground mazes and caves count) and picks one. */
     private BlockPos pickSpot(ServerLevel level, int x, int z, int py, RandomSource r) {
         List<BlockPos> spots = new ArrayList<>();
-        int lo = Math.max(level.getMinBuildHeight() + 1, py - verticalRange), hi = Math.min(level.getMaxBuildHeight() - 2, py + verticalRange);
+        int lo = Math.max(level.getMinY() + 1, py - verticalRange), hi = Math.min(level.getMaxY() - 1, py + verticalRange);
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int y = lo; y <= hi; y++) {
             p.set(x, y, z);

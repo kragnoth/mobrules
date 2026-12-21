@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 (Minecraft 26.1.2)
+- Ported to Minecraft 26.1.2 / NeoForge 26.1.2.130 (Java 25). Same features; see `docs/PORT_26.1.2.md`.
+- 1.21.1 rules keep working: `generic.` / `player.` attribute ids and the `spawn_egg` spawn type are still accepted.
+- `nbt` is merged into the mob's saved data; on 26.1 loading it alone would reset everything it doesn't mention.
+
 ## 0.7.1
 - Spawner `players` filter: `has_tags` / `lacks_tags` on the player the spawner runs around.
 

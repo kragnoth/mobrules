@@ -11,7 +11,7 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -22,7 +22,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A timed move a mob uses on its target. It telegraphs during {@code windup} (stops, faces the target,
@@ -83,7 +83,7 @@ public final class Ability {
         if (type == Type.SUMMON && mobs.isEmpty()) throw new RuleException(p, "summon needs \"mobs\"");
         String b = Json.string(o, "block", p);
         if (b != null) {
-            var bl = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse(b));
+            var bl = BuiltInRegistries.BLOCK.getOptional(Identifier.parse(b));
             if (bl.isEmpty()) throw new RuleException(p + ".block", "unknown block '" + b + "'");
             block = bl.get();
         } else block = Blocks.COBWEB;
@@ -113,7 +113,7 @@ public final class Ability {
             case SHIELD -> "minecraft:enchant";
             case BUFF -> "minecraft:happy_villager";
         };
-        var pt = BuiltInRegistries.PARTICLE_TYPE.get(ResourceLocation.parse(pid));
+        var pt = BuiltInRegistries.PARTICLE_TYPE.getValue(Identifier.parse(pid));
         if (!(pt instanceof SimpleParticleType spt)) throw new RuleException(p + ".particle", "'" + pid + "' isn't a simple particle");
         particle = spt;
         message = Json.string(o, "message", p);
@@ -137,7 +137,7 @@ public final class Ability {
 
     @Nullable
     static SoundEvent sound(String id) {
-        return BuiltInRegistries.SOUND_EVENT.get(ResourceLocation.parse(id.contains(":") ? id : "minecraft:" + id));
+        return BuiltInRegistries.SOUND_EVENT.getValue(Identifier.parse(id.contains(":") ? id : "minecraft:" + id));
     }
 
     public static void play(ServerLevel level, Mob mob, @Nullable SoundEvent s, float volume) {
@@ -222,7 +222,7 @@ public final class Ability {
                     if (e == mob) continue;
                     boolean hit = e == target || (e instanceof Player pl && !pl.isCreative() && !pl.isSpectator());
                     if (!hit || e.distanceTo(mob) > radius + 1) continue;
-                    e.hurt(mob.damageSources().mobAttack(mob), dmg);
+                    e.hurtServer(level, mob.damageSources().mobAttack(mob), dmg);
                     Vec3 out = e.position().subtract(mob.position()).multiply(1, 0, 1);
                     out = out.lengthSqr() > 0.01 ? out.normalize() : dir;
                     e.setDeltaMovement(out.x * 0.9 * strength, 0.5 * strength, out.z * 0.9 * strength);

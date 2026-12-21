@@ -22,20 +22,20 @@ import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.Unit;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.armortrim.ArmorTrim;
-import net.minecraft.world.item.armortrim.TrimMaterial;
-import net.minecraft.world.item.armortrim.TrimPattern;
+import net.minecraft.world.item.equipment.trim.ArmorTrim;
+import net.minecraft.world.item.equipment.trim.TrimMaterial;
+import net.minecraft.world.item.equipment.trim.TrimPattern;
 import net.minecraft.world.item.component.DyedItemColor;
-import net.minecraft.world.item.component.Unbreakable;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.providers.EnchantmentProvider;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An item to give, drop or equip. Either a string id ({@code "minecraft:iron_sword"}) or an object:
@@ -107,20 +107,20 @@ public final class ItemSpec {
             Json.checkKeys(en, path + ".enchant", Set.of("levels", "from", "provider"));
             String provider = Json.string(en, "provider", path + ".enchant");
             if (provider != null) {
-                spec.enchantProvider = ResourceKey.create(Registries.ENCHANTMENT_PROVIDER, ResourceLocation.parse(provider));
+                spec.enchantProvider = ResourceKey.create(Registries.ENCHANTMENT_PROVIDER, Identifier.parse(provider));
             } else {
                 spec.enchantLevels = en.has("levels") ? NumberSpec.parse(en.get("levels"), path + ".enchant.levels") : NumberSpec.constant(15);
                 String from = Json.string(en, "from", path + ".enchant");
                 if (from == null) from = "#minecraft:on_mob_spawn_equipment";
                 if (!from.startsWith("#")) throw new RuleException(path + ".enchant.from", "expected an enchantment tag like #minecraft:in_enchanting_table");
-                spec.enchantFrom = TagKey.create(Registries.ENCHANTMENT, ResourceLocation.parse(from.substring(1)));
+                spec.enchantFrom = TagKey.create(Registries.ENCHANTMENT, Identifier.parse(from.substring(1)));
             }
         }
         if (o.has("enchantments")) {
             JsonObject en = Json.object(o.get("enchantments"), path + ".enchantments");
             for (Map.Entry<String, JsonElement> x : en.entrySet()) {
-                ResourceKey<Enchantment> key = ResourceKey.create(Registries.ENCHANTMENT, ResourceLocation.parse(x.getKey()));
-                if (registries.registryOrThrow(Registries.ENCHANTMENT).getHolder(key).isEmpty()) {
+                ResourceKey<Enchantment> key = ResourceKey.create(Registries.ENCHANTMENT, Identifier.parse(x.getKey()));
+                if (registries.lookupOrThrow(Registries.ENCHANTMENT).get(key).isEmpty()) {
                     throw new RuleException(path + ".enchantments", "unknown enchantment '" + x.getKey() + "'");
                 }
                 spec.enchantments.add(Map.entry(key, NumberSpec.parse(x.getValue(), path + ".enchantments." + x.getKey())));
@@ -138,10 +138,10 @@ public final class ItemSpec {
             Json.checkKeys(t, path + ".trim", Set.of("material", "pattern"));
             String mat = Json.string(t, "material", path + ".trim"), pat = Json.string(t, "pattern", path + ".trim");
             if (mat == null || pat == null) throw new RuleException(path + ".trim", "needs material and pattern");
-            spec.trimMaterial = ResourceKey.create(Registries.TRIM_MATERIAL, ResourceLocation.parse(mat));
-            spec.trimPattern = ResourceKey.create(Registries.TRIM_PATTERN, ResourceLocation.parse(pat));
-            if (registries.registryOrThrow(Registries.TRIM_MATERIAL).getHolder(spec.trimMaterial).isEmpty()) throw new RuleException(path + ".trim", "unknown trim material '" + mat + "'");
-            if (registries.registryOrThrow(Registries.TRIM_PATTERN).getHolder(spec.trimPattern).isEmpty()) throw new RuleException(path + ".trim", "unknown trim pattern '" + pat + "'");
+            spec.trimMaterial = ResourceKey.create(Registries.TRIM_MATERIAL, Identifier.parse(mat));
+            spec.trimPattern = ResourceKey.create(Registries.TRIM_PATTERN, Identifier.parse(pat));
+            if (registries.lookupOrThrow(Registries.TRIM_MATERIAL).get(spec.trimMaterial).isEmpty()) throw new RuleException(path + ".trim", "unknown trim material '" + mat + "'");
+            if (registries.lookupOrThrow(Registries.TRIM_PATTERN).get(spec.trimPattern).isEmpty()) throw new RuleException(path + ".trim", "unknown trim pattern '" + pat + "'");
         }
         if (o.has("components")) {
             JsonElement c = o.get("components");
@@ -153,13 +153,13 @@ public final class ItemSpec {
     }
 
     private static Item item(String id, String path) {
-        ResourceLocation rl;
+        Identifier rl;
         try {
-            rl = ResourceLocation.parse(id.trim());
+            rl = Identifier.parse(id.trim());
         } catch (Exception ex) {
             throw new RuleException(path, "bad item id '" + id + "'");
         }
-        Optional<Holder.Reference<Item>> h = BuiltInRegistries.ITEM.getHolder(ResourceKey.create(Registries.ITEM, rl));
+        Optional<Holder.Reference<Item>> h = BuiltInRegistries.ITEM.get(ResourceKey.create(Registries.ITEM, rl));
         if (h.isEmpty() || h.get().value() == Items.AIR) throw new RuleException(path, "unknown item '" + id + "'");
         return h.get().value();
     }
@@ -167,7 +167,7 @@ public final class ItemSpec {
     private static DataComponentPatch snbtComponents(String snbt, RegistryAccess registries, String path) {
         CompoundTag tag;
         try {
-            tag = TagParser.parseTag(snbt);
+            tag = TagParser.parseCompoundFully(snbt);
         } catch (Exception ex) {
             throw new RuleException(path, "bad SNBT components: " + ex.getMessage());
         }
@@ -191,25 +191,25 @@ public final class ItemSpec {
         if (enchantProvider != null) {
             EnchantmentHelper.enchantItemFromProvider(stack, ra, enchantProvider, c.difficulty, c.random);
         } else if (enchantLevels != null && enchantFrom != null) {
-            Optional<HolderSet.Named<Enchantment>> set = ra.registryOrThrow(Registries.ENCHANTMENT).getTag(enchantFrom);
+            Optional<HolderSet.Named<Enchantment>> set = ra.lookupOrThrow(Registries.ENCHANTMENT).get(enchantFrom);
             int levels = Math.max(1, enchantLevels.evalInt(c));
             stack = EnchantmentHelper.enchantItem(c.random, stack, levels, ra, set);
         }
         final ItemStack out = stack;
         for (Map.Entry<ResourceKey<Enchantment>, NumberSpec> en : enchantments) {
             int lvl = en.getValue().evalInt(c);
-            if (lvl > 0) ra.registryOrThrow(Registries.ENCHANTMENT).getHolder(en.getKey()).ifPresent(h -> out.enchant(h, lvl));
+            if (lvl > 0) ra.lookupOrThrow(Registries.ENCHANTMENT).get(en.getKey()).ifPresent(h -> out.enchant(h, lvl));
         }
         if (durability != null && stack.isDamageableItem()) {
             double left = Math.max(0.0, Math.min(1.0, durability.eval(c)));
             stack.setDamageValue(Math.min(stack.getMaxDamage() - 1, (int) Math.round(stack.getMaxDamage() * (1.0 - left))));
         }
-        if (dye != null) stack.set(DataComponents.DYED_COLOR, new DyedItemColor(dye, true));
+        if (dye != null) stack.set(DataComponents.DYED_COLOR, new DyedItemColor(dye));
         if (name != null) stack.set(DataComponents.CUSTOM_NAME, Component.literal(name));
-        if (unbreakable) stack.set(DataComponents.UNBREAKABLE, new Unbreakable(true));
+        if (unbreakable) stack.set(DataComponents.UNBREAKABLE, Unit.INSTANCE);
         if (trimMaterial != null && trimPattern != null) {
-            var mat = ra.registryOrThrow(Registries.TRIM_MATERIAL).getHolder(trimMaterial);
-            var pat = ra.registryOrThrow(Registries.TRIM_PATTERN).getHolder(trimPattern);
+            var mat = ra.lookupOrThrow(Registries.TRIM_MATERIAL).get(trimMaterial);
+            var pat = ra.lookupOrThrow(Registries.TRIM_PATTERN).get(trimPattern);
             if (mat.isPresent() && pat.isPresent()) stack.set(DataComponents.TRIM, new ArmorTrim(mat.get(), pat.get()));
         }
         return stack;

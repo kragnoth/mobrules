@@ -24,7 +24,7 @@ public final class MobRulesCommand {
     private MobRulesCommand() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> d) {
-        d.register(Commands.literal("mobrules").requires(s -> s.hasPermission(2))
+        d.register(Commands.literal("mobrules").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("list").executes(MobRulesCommand::list))
                 .then(Commands.literal("errors").executes(MobRulesCommand::errors))
                 .then(Commands.literal("inspect")
@@ -91,7 +91,7 @@ public final class MobRulesCommand {
             String rules = ids == null ? "not checked yet" : ids.isEmpty() ? "no rules matched" : String.join(", ", ids);
             c.getSource().sendSuccess(() -> Component.literal("  rules: " + rules), false);
             if (ids != null && !ids.isEmpty()) {
-                BuiltInRegistries.ATTRIBUTE.holders().forEach(h -> {
+                BuiltInRegistries.ATTRIBUTE.listElements().forEach(h -> {
                     AttributeInstance inst = mob.getAttribute(h);
                     if (inst != null) describe(c, inst, ids);
                 });

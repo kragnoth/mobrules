@@ -10,12 +10,12 @@ import java.util.Set;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.structure.Structure;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Which mobs a rule applies to. Every condition present must pass; absent conditions are ignored.
@@ -84,6 +84,7 @@ public final class Conditions {
         }
         if (o.has("spawn_types")) {
             c.spawnTypes = lower(Json.strings(o.get("spawn_types"), path + ".spawn_types"));
+            if (c.spawnTypes.remove("spawn_egg")) c.spawnTypes.add("spawn_item_use"); // renamed in 26.1
             for (String s : c.spawnTypes) {
                 if (!s.equals("unknown") && !spawnTypeNames().contains(s)) {
                     throw new RuleException(path + ".spawn_types", "unknown spawn type '" + s + "' (use " + String.join(", ", spawnTypeNames()) + ", unknown)");
@@ -117,7 +118,7 @@ public final class Conditions {
 
     private static Set<String> spawnTypeNames() {
         Set<String> out = new HashSet<>();
-        for (MobSpawnType t : MobSpawnType.values()) out.add(t.name().toLowerCase(Locale.ROOT));
+        for (EntitySpawnReason t : EntitySpawnReason.values()) out.add(t.name().toLowerCase(Locale.ROOT));
         return out;
     }
 
@@ -125,7 +126,7 @@ public final class Conditions {
         int found = 0;
         for (net.minecraft.core.BlockPos p : net.minecraft.core.BlockPos.betweenClosed(c.pos.offset(-nearRadius, -nearRadius, -nearRadius), c.pos.offset(nearRadius, nearRadius, nearRadius))) {
             if (!c.level.isLoaded(p)) continue;
-            if (nearBlocks.matches(c.level.getBlockState(p).getBlockHolder()) && ++found >= nearCount) return true;
+            if (nearBlocks.matches(c.level.getBlockState(p).typeHolder()) && ++found >= nearCount) return true;
         }
         return false;
     }
@@ -136,27 +137,27 @@ public final class Conditions {
         if (categories != null && !categories.contains(c.mob.getType().getCategory().getName())) return false;
         if (hostile != null && (c.mob instanceof Enemy) != hostile) return false;
         if (baby != null && c.mob.isBaby() != baby) return false;
-        for (String t : hasTags) if (!c.mob.getTags().contains(t)) return false;
-        for (String t : lacksTags) if (c.mob.getTags().contains(t)) return false;
+        for (String t : hasTags) if (!c.mob.entityTags().contains(t)) return false;
+        for (String t : lacksTags) if (c.mob.entityTags().contains(t)) return false;
         return true;
     }
 
     /** Full test, including world position and a roll for {@code chance}. */
     public boolean test(MobContext c) {
         if (!testMob(c)) return false;
-        if (dimensions != null && !dimensions.matchesId(c.level.dimension().location())) return false;
+        if (dimensions != null && !dimensions.matchesId(c.level.dimension().identifier())) return false;
         if (height != null && !height.test(c.pos.getY())) return false;
         if (light != null && !light.test(c.level.getMaxLocalRawBrightness(c.pos))) return false;
         if (seesSky != null && c.level.canSeeSky(c.pos) != seesSky) return false;
         if (weather != null && !weather.contains(c.level.isThundering() ? "thunder" : c.level.isRaining() ? "rain" : "clear")) return false;
-        if (time != null && !time.testWrapping(c.level.getDayTime() % 24000L)) return false;
-        if (moonPhases != null && !moonPhases.contains(c.level.getMoonPhase())) return false;
+        if (time != null && !time.testWrapping(c.level.getOverworldClockTime() % 24000L)) return false;
+        if (moonPhases != null && !moonPhases.contains(MobContext.moonPhase(c.level))) return false;
         if (day != null && !day.test(c.day())) return false;
         if (difficulty != null && !difficulty.contains(c.level.getDifficulty())) return false;
         if (localDifficulty != null && !localDifficulty.test(c.localDifficulty())) return false;
         if (distance != null && !distance.test(c.distanceFromSpawn())) return false;
         if (spawnTypes != null) {
-            MobSpawnType st = c.mob.getSpawnType();
+            EntitySpawnReason st = c.mob.getSpawnType();
             if (!spawnTypes.contains(st == null ? "unknown" : st.name().toLowerCase(Locale.ROOT))) return false;
         }
         if (!events.isEmpty()) {

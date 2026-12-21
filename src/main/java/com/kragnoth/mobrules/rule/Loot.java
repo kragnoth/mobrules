@@ -8,7 +8,7 @@ import java.util.Set;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 /**
@@ -36,7 +36,7 @@ public final class Loot {
         int i = 0;
         for (JsonElement x : Json.list(o.get("drops"))) l.drops.add(ItemSpec.parse(x, registries, path + ".drops[" + i++ + "]"));
         for (String t : Json.strings(o.get("tables"), path + ".tables")) {
-            l.tables.add(ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse(t)));
+            l.tables.add(ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse(t)));
         }
         if (o.has("xp")) {
             JsonObject x = Json.object(o.get("xp"), path + ".xp");

@@ -10,34 +10,35 @@ import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobSpawnType;
-import net.minecraft.world.entity.animal.Sheep;
-import net.minecraft.world.entity.monster.Zombie;
-import net.minecraft.world.entity.monster.ZombieVillager;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.npc.VillagerData;
-import net.minecraft.world.entity.npc.VillagerDataHolder;
-import net.minecraft.world.entity.npc.VillagerProfession;
-import net.minecraft.world.entity.npc.VillagerType;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.monster.Phantom;
+import net.minecraft.world.entity.monster.Slime;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.monster.zombie.ZombieVillager;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerData;
+import net.minecraft.world.entity.npc.villager.VillagerDataHolder;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.entity.npc.villager.VillagerType;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.EventHooks;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** Server-only extras: death effects, mob variants and particle auras. Clients don't need the mod for any of these. */
 public final class Extras {
     private Extras() {}
 
     static EntityType<?> mobType(String id, String path) {
-        Optional<EntityType<?>> t = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse(id));
+        Optional<EntityType<?>> t = BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(id));
         if (t.isEmpty()) throw new RuleException(path, "unknown mob '" + id + "'");
         return t.get();
     }
@@ -65,14 +66,14 @@ public final class Extras {
             EntityType<?> t = type != null ? type : origin.getType();
             int n = Math.max(0, Math.min(16, count.evalInt(c)));
             for (int i = 0; i < n; i++) {
-                Entity e = t.create(level);
+                Entity e = t.create(level, EntitySpawnReason.MOB_SUMMONED);
                 if (!(e instanceof Mob m)) {
                     if (e != null) e.discard();
                     return;
                 }
                 double x = origin.getX() + (c.random.nextDouble() - 0.5) * 3, z = origin.getZ() + (c.random.nextDouble() - 0.5) * 3;
-                m.moveTo(x, origin.getY(), z, c.random.nextFloat() * 360f, 0f);
-                EventHooks.finalizeMobSpawn(m, level, c.difficulty, MobSpawnType.MOB_SUMMONED, null);
+                m.snapTo(x, origin.getY(), z, c.random.nextFloat() * 360f, 0f);
+                EventHooks.finalizeMobSpawn(m, level, c.difficulty, EntitySpawnReason.MOB_SUMMONED, null);
                 if (m.isSpawnCancelled()) continue;
                 m.getPersistentData().putBoolean("mobrules_summoned", true);
                 level.addFreshEntity(m);
@@ -113,9 +114,9 @@ public final class Extras {
         public void run(Mob mob, ServerLevel level) {
             MobContext c = new MobContext(mob, level);
             if (lightning) {
-                LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level);
+                LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level, EntitySpawnReason.TRIGGERED);
                 if (bolt != null) {
-                    bolt.moveTo(mob.getX(), mob.getY(), mob.getZ());
+                    bolt.snapTo(mob.getX(), mob.getY(), mob.getZ());
                     bolt.setVisualOnly(true);
                     level.addFreshEntity(bolt);
                 }
@@ -124,7 +125,7 @@ public final class Extras {
                 level.explode(mob, null, null, mob.getX(), mob.getY() + 0.5, mob.getZ(), (float) power, fire,
                         breakBlocks ? Level.ExplosionInteraction.MOB : Level.ExplosionInteraction.NONE);
             }
-            if (!mob.getPersistentData().getBoolean("mobrules_summoned")) for (Summon s : summons) s.spawn(mob, level, c);
+            if (!mob.getPersistentData().getBooleanOr("mobrules_summoned", false)) for (Summon s : summons) s.spawn(mob, level, c);
         }
     }
 
@@ -149,10 +150,10 @@ public final class Extras {
             v.babyChance = Json.number(o, "baby_chance", -1, path);
             v.breakDoors = Json.bool(o, "can_break_doors", path);
             String prof = Json.string(o, "villager_profession", path);
-            if (prof != null) v.profession = BuiltInRegistries.VILLAGER_PROFESSION.getOptional(ResourceLocation.parse(prof))
+            if (prof != null) v.profession = BuiltInRegistries.VILLAGER_PROFESSION.getOptional(Identifier.parse(prof))
                     .orElseThrow(() -> new RuleException(path + ".villager_profession", "unknown profession '" + prof + "'"));
             String vt = Json.string(o, "villager_type", path);
-            if (vt != null) v.villagerType = BuiltInRegistries.VILLAGER_TYPE.getOptional(ResourceLocation.parse(vt))
+            if (vt != null) v.villagerType = BuiltInRegistries.VILLAGER_TYPE.getOptional(Identifier.parse(vt))
                     .orElseThrow(() -> new RuleException(path + ".villager_type", "unknown villager type '" + vt + "'"));
             String col = Json.string(o, "sheep_color", path);
             if (col != null) {
@@ -169,26 +170,18 @@ public final class Extras {
             if (breakDoors != null && mob instanceof Zombie z) z.setCanBreakDoors(breakDoors);
             if ((profession != null || villagerType != null) && mob instanceof VillagerDataHolder holder) {
                 VillagerData d = holder.getVillagerData();
-                if (profession != null) d = d.setProfession(profession);
-                if (villagerType != null) d = d.setType(villagerType);
+                if (profession != null) d = d.withProfession(BuiltInRegistries.VILLAGER_PROFESSION.wrapAsHolder(profession));
+                if (villagerType != null) d = d.withType(BuiltInRegistries.VILLAGER_TYPE.wrapAsHolder(villagerType));
                 if (mob instanceof Villager vil) vil.setVillagerData(d);
                 else if (mob instanceof ZombieVillager zv) zv.setVillagerData(d);
                 else holder.setVillagerData(d);
             }
             if (sheepColor != null && mob instanceof Sheep s) s.setColor(sheepColor);
             if (slimeSize > 0) {
-                CompoundTag t = new CompoundTag();
-                t.putInt("Size", slimeSize - 1);
-                mob.readAdditionalSaveData(mergeInto(mob, t));
+                if (mob instanceof Slime sl) sl.setSize(slimeSize, true);
+                else if (mob instanceof Phantom ph) ph.setPhantomSize(slimeSize - 1);
                 mob.setHealth(mob.getMaxHealth());
             }
-        }
-
-        private static CompoundTag mergeInto(Mob mob, CompoundTag extra) {
-            CompoundTag all = new CompoundTag();
-            mob.addAdditionalSaveData(all);
-            all.merge(extra);
-            return all;
         }
     }
 
@@ -205,7 +198,7 @@ public final class Extras {
             Json.checkKeys(o, path, Set.of("type", "count", "interval", "spread"));
             String id = Json.string(o, "type", path);
             if (id == null) throw new RuleException(path, "needs \"type\"");
-            ParticleType<?> pt = BuiltInRegistries.PARTICLE_TYPE.get(ResourceKey.create(Registries.PARTICLE_TYPE, ResourceLocation.parse(id)));
+            ParticleType<?> pt = BuiltInRegistries.PARTICLE_TYPE.getValue(ResourceKey.create(Registries.PARTICLE_TYPE, Identifier.parse(id)));
             if (!(pt instanceof SimpleParticleType simple)) throw new RuleException(path + ".type", "'" + id + "' is not a simple particle (try flame, soul_fire_flame, smoke, portal, enchant, end_rod...)");
             a.type = simple;
             a.count = Math.max(1, (int) Json.number(o, "count", 2, path));

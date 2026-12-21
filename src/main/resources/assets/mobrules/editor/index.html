@@ -881,7 +881,7 @@ function tabSimple(f) {
   gear.append(opts2);
   const stats = h(`<div></div>`);
   for (const [k, l] of [["max_health", "Health"], ["attack_damage", "Damage"], ["movement_speed", "Speed"], ["scale", "Size"]]) {
-    const key = Object.keys(get(["attributes"]) || {}).find((x) => x === k || x === "minecraft:generic." + k) || k;
+    const key = Object.keys(get(["attributes"]) || {}).find((x) => attrId(x) === attrId(k)) || k;
     const o = get(["attributes", key]);
     const line = h(`<div class="sub"><span class="lbl" style="min-width:70px">${l}</span></div>`);
     if (o && (Object.keys(o).length !== 1 || typeof o.multiply !== "number")) {
@@ -1007,7 +1007,9 @@ function amountCompanion() {
 }
 
 /* ------------------------------------------------------------------ quick setup */
-const QUICK_STATS = [["minecraft:generic.max_health", "Health"], ["minecraft:generic.attack_damage", "Attack damage"], ["minecraft:generic.armor", "Armor"], ["minecraft:generic.movement_speed", "Speed"], ["minecraft:generic.scale", "Size"], ["minecraft:generic.follow_range", "Follow range"], ["minecraft:generic.knockback_resistance", "Knockback resistance"]];
+// full attribute id; rules from 1.21.1 may still say generic.max_health or minecraft:generic.max_health
+function attrId(k) { return (k.includes(":") ? k : "minecraft:" + k).replace(/^minecraft:(generic|player|zombie)\./, "minecraft:"); }
+const QUICK_STATS = [["minecraft:max_health", "Health"], ["minecraft:attack_damage", "Attack damage"], ["minecraft:armor", "Armor"], ["minecraft:movement_speed", "Speed"], ["minecraft:scale", "Size"], ["minecraft:follow_range", "Follow range"], ["minecraft:knockback_resistance", "Knockback resistance"]];
 function tabQuick(f) {
   f.append(summaryBox());
   f.append(field("Mob", "The mob this rule is about. Pick it once here; preview, test spawn and the spawner use it.",
@@ -1018,9 +1020,9 @@ function tabQuick(f) {
   const st = h(`<table class="stats"><thead><tr><th>Stat</th><th>Default</th><th>New value</th></tr></thead><tbody></tbody></table>`);
   for (const [id, label] of QUICK_STATS) {
     const base = mob ? mob.attributes[id] : undefined;
-    if (base === undefined && id !== "minecraft:generic.scale") continue;
-    const short = id.replace("minecraft:generic.", "");
-    const key = (get(["attributes"]) && Object.keys(get(["attributes"])).find((k) => k === id || k === short)) || short;
+    if (base === undefined && id !== "minecraft:scale") continue;
+    const short = id.replace("minecraft:", "");
+    const key = (get(["attributes"]) && Object.keys(get(["attributes"])).find((k) => attrId(k) === id)) || short;
     const ops = get(["attributes", key]) || {};
     const op = Object.keys(ops)[0];
     const val = ops[op];
@@ -1200,8 +1202,8 @@ function tabStats(f) {
   const table = h(`<table class="stats"><thead><tr><th>Stat</th><th>Default</th><th>Change</th></tr></thead><tbody></tbody></table>`);
   const body = table.querySelector("tbody");
   const shown = new Set(Object.keys(mob ? mob.attributes : {}));
-  const keyFor = (id) => Object.keys(attrs).find((k) => k === id || "minecraft:generic." + k === id || "minecraft:" + k === id) || id;
-  Object.keys(attrs).forEach((k) => { const full = REG.attributes.find((a) => a.id === k || a.id === "minecraft:generic." + k || a.id === "minecraft:" + k); if (full) shown.add(full.id); });
+  const keyFor = (id) => Object.keys(attrs).find((k) => attrId(k) === attrId(id)) || id;
+  Object.keys(attrs).forEach((k) => { const full = REG.attributes.find((a) => a.id === attrId(k)); if (full) shown.add(full.id); });
   const rows = [...shown].map((id) => REG.attributes.find((a) => a.id === id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
   for (const a of rows) {
     const key = keyFor(a.id);
@@ -1559,7 +1561,7 @@ function drawSheet(mobId, data) {
   $("specKind").textContent = mob ? mob.name + " (" + mobId + ")" : mobId;
   const sheet = $("sheet");
   sheet.innerHTML = "";
-  const keys = ["minecraft:generic.max_health", "minecraft:generic.armor", "minecraft:generic.armor_toughness", "minecraft:generic.attack_damage", "minecraft:generic.movement_speed", "minecraft:generic.scale", "minecraft:generic.follow_range", "minecraft:generic.knockback_resistance", "minecraft:generic.step_height"];
+  const keys = ["minecraft:max_health", "minecraft:armor", "minecraft:armor_toughness", "minecraft:attack_damage", "minecraft:movement_speed", "minecraft:scale", "minecraft:follow_range", "minecraft:knockback_resistance", "minecraft:step_height"];
   for (const k of keys) {
     const v = data.attributes[k];
     if (v === undefined) continue;

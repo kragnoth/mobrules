@@ -12,7 +12,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.world.entity.Mob;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Flags and naming. All optional:
@@ -75,7 +75,7 @@ public final class Identity {
         String nbt = Json.string(o, "nbt", path);
         if (nbt != null) {
             try {
-                id.nbt = TagParser.parseTag(nbt);
+                id.nbt = TagParser.parseCompoundFully(nbt);
             } catch (Exception ex) {
                 throw new RuleException(path + ".nbt", "bad SNBT: " + ex.getMessage());
             }
@@ -85,7 +85,7 @@ public final class Identity {
 
     public void apply(MobContext c) {
         Mob mob = c.mob;
-        if (nbt != null) mob.readAdditionalSaveData(nbt.copy());
+        if (nbt != null) MobNbt.merge(mob, nbt.copy());
         if (baby != null) mob.setBaby(baby);
         if (glowing != null) mob.setGlowingTag(glowing);
         if (silent != null) mob.setSilent(silent);

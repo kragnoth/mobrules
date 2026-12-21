@@ -10,6 +10,7 @@ import com.kragnoth.mobrules.MobRules;
 import com.kragnoth.mobrules.RuleEngine;
 import com.kragnoth.mobrules.RuleManager;
 import com.kragnoth.mobrules.rule.MobContext;
+import com.kragnoth.mobrules.rule.MobNbt;
 import com.kragnoth.mobrules.rule.Rule;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -31,7 +32,7 @@ import java.util.zip.ZipOutputStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -41,7 +42,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.LevelResource;
@@ -178,8 +179,8 @@ public final class EditorBridge {
         return server.getWorldPath(LevelResource.DATAPACK_DIR).resolve(PACK);
     }
 
-    private static ResourceLocation ruleId(String id) {
-        ResourceLocation rl = ResourceLocation.tryParse(id);
+    private static Identifier ruleId(String id) {
+        Identifier rl = Identifier.tryParse(id);
         if (rl == null || rl.getPath().isEmpty() || rl.getPath().contains("..") || rl.getPath().startsWith("/") || rl.getPath().endsWith("/")) {
             throw new BadRequest("bad rule id '" + id + "' (use namespace:path, lowercase, e.g. mypack:elite_zombies)");
         }
@@ -190,15 +191,15 @@ public final class EditorBridge {
         return packDir(server).resolve("data");
     }
 
-    private static Path ruleFile(Path dataRoot, ResourceLocation id) {
+    private static Path ruleFile(Path dataRoot, Identifier id) {
         return dataRoot.resolve(id.getNamespace()).resolve("mobrules").resolve(id.getPath() + ".json");
     }
 
-    private static Path ruleFile(MinecraftServer server, ResourceLocation id) {
+    private static Path ruleFile(MinecraftServer server, Identifier id) {
         return ruleFile(editorData(server), id);
     }
 
-    private static Path modifierFile(Path dataRoot, ResourceLocation id, String suffix) {
+    private static Path modifierFile(Path dataRoot, Identifier id, String suffix) {
         return dataRoot.resolve(id.getNamespace()).resolve("neoforge").resolve("biome_modifier")
                 .resolve("mobrules_" + id.getPath() + suffix + ".json");
     }
@@ -224,8 +225,8 @@ public final class EditorBridge {
     }
 
     /** The folder a rule's file lives in, if it is editable on disk. */
-    @org.jetbrains.annotations.Nullable
-    private static Path rootOf(MinecraftServer server, ResourceLocation id) {
+    @org.jspecify.annotations.Nullable
+    private static Path rootOf(MinecraftServer server, Identifier id) {
         for (Path root : dataRoots(server)) if (Files.exists(ruleFile(root, id))) return root;
         return null;
     }
@@ -244,8 +245,10 @@ public final class EditorBridge {
         Path dir = packDir(server);
         Files.createDirectories(dir);
         Path meta = dir.resolve("pack.mcmeta");
-        if (!Files.exists(meta)) {
-            Files.writeString(meta, "{\n  \"pack\": { \"pack_format\": 48, \"description\": \"Rules made with the Mob Rules editor\" }\n}\n");
+        // packs made by the 1.21.1 editor only have pack_format, which 26.1 calls outdated
+        if (!Files.exists(meta) || !Files.readString(meta).contains("min_format")) {
+            int format = net.minecraft.SharedConstants.DATA_PACK_FORMAT_MAJOR;
+            Files.writeString(meta, "{\n  \"pack\": { \"min_format\": " + format + ", \"max_format\": " + format + ", \"description\": \"Rules made with the Mob Rules editor\" }\n}\n");
         }
     }
 
@@ -273,7 +276,7 @@ public final class EditorBridge {
         o.add("editor", editor);
         JsonArray onDisk = new JsonArray(), other = new JsonArray();
         for (String sid : RuleManager.sourceIds().stream().filter(id -> !editorIds.contains(id)).sorted().toList()) {
-            ResourceLocation rl = ResourceLocation.tryParse(sid);
+            Identifier rl = Identifier.tryParse(sid);
             Path root = rl == null ? null : rootOf(server, rl);
             if (root != null) {
                 JsonObject e = new JsonObject();
@@ -318,7 +321,7 @@ public final class EditorBridge {
     }
 
     private static MiniHttp.Response getRule(MinecraftServer server, String idStr) throws IOException {
-        ResourceLocation id = ruleId(idStr);
+        Identifier id = ruleId(idStr);
         Path root = rootOf(server, id);
         JsonObject o = new JsonObject();
         if (root != null) {
@@ -335,7 +338,7 @@ public final class EditorBridge {
     }
 
     private static MiniHttp.Response putRule(MinecraftServer server, String idStr, String body) throws IOException {
-        ResourceLocation id = ruleId(idStr);
+        Identifier id = ruleId(idStr);
         JsonElement json = JsonParser.parseString(body);
         if (!json.isJsonObject()) throw new BadRequest("rule must be a JSON object");
         ensurePack(server);
@@ -356,7 +359,7 @@ public final class EditorBridge {
      * The editor keeps biome spawning under "_editor.biome_spawns" in the rule (the rule loader ignores
      * "_" keys) and this turns it into NeoForge biome modifier files next to the rule.
      */
-    private static void writeBiomeModifiers(Path root, ResourceLocation id, JsonObject rule) throws IOException {
+    private static void writeBiomeModifiers(Path root, Identifier id, JsonObject rule) throws IOException {
         Path add = modifierFile(root, id, ""), remove = modifierFile(root, id, "_remove");
         Files.deleteIfExists(add);
         Files.deleteIfExists(remove);
@@ -394,12 +397,12 @@ public final class EditorBridge {
     private static void writeStructureSpawns(MinecraftServer server, Path root, JsonObject rule) throws IOException {
         if (!rule.has("_editor") || !rule.getAsJsonObject("_editor").has("structure_spawns")) return;
         var ops = net.minecraft.resources.RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, server.registryAccess());
-        var reg = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        var reg = server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
         for (JsonElement el : rule.getAsJsonObject("_editor").getAsJsonArray("structure_spawns")) {
             JsonObject sp = el.getAsJsonObject();
             if (!sp.has("structure") || !sp.has("mob")) continue;
-            ResourceLocation sid = ResourceLocation.parse(sp.get("structure").getAsString());
-            var holder = reg.getHolder(sid);
+            Identifier sid = Identifier.parse(sp.get("structure").getAsString());
+            var holder = reg.get(sid);
             if (holder.isEmpty()) throw new BadRequest("unknown structure " + sid);
             Path out = root.resolve(sid.getNamespace()).resolve("worldgen").resolve("structure").resolve(sid.getPath() + ".json");
             JsonObject def = Files.exists(out) ? JsonParser.parseString(Files.readString(out)).getAsJsonObject()
@@ -447,7 +450,7 @@ public final class EditorBridge {
     }
 
     private static MiniHttp.Response deleteRule(MinecraftServer server, String idStr) throws IOException {
-        ResourceLocation id = ruleId(idStr);
+        Identifier id = ruleId(idStr);
         Path root = rootOf(server, id);
         if (root == null) root = editorData(server);
         boolean any = Files.deleteIfExists(ruleFile(root, id));
@@ -503,7 +506,7 @@ public final class EditorBridge {
     // ------------------------------------------------------------------ preview and test spawn
 
     private static EntityType<?> mobType(String id) {
-        ResourceLocation rl = ResourceLocation.tryParse(id);
+        Identifier rl = Identifier.tryParse(id);
         Optional<EntityType<?>> t = rl == null ? Optional.empty() : BuiltInRegistries.ENTITY_TYPE.getOptional(rl);
         if (t.isEmpty()) throw new BadRequest("unknown mob '" + id + "'");
         return t.get();
@@ -519,35 +522,34 @@ public final class EditorBridge {
         JsonObject stats = new JsonObject();
         CompoundTag tag = server.submit(() -> {
             ServerPlayer sp = server.getPlayerList().getPlayer(mc.player.getUUID());
-            ServerLevel level = sp != null ? sp.serverLevel() : server.overworld();
-            Entity e = type.create(level);
+            ServerLevel level = sp != null ? sp.level() : server.overworld();
+            Entity e = type.create(level, EntitySpawnReason.COMMAND);
             if (!(e instanceof Mob mob)) throw new BadRequest(type.getDescriptionId() + " is not a mob");
-            Vec3 at = sp != null ? sp.position() : Vec3.atCenterOf(level.getSharedSpawnPos());
-            mob.moveTo(at.x, at.y, at.z, 0f, 0f);
+            Vec3 at = sp != null ? sp.position() : Vec3.atCenterOf(level.getRespawnData().pos());
+            mob.snapTo(at.x, at.y, at.z, 0f, 0f);
             if (vanilla) {
                 @SuppressWarnings("deprecation")
-                var ignored = mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), MobSpawnType.COMMAND, null);
+                var ignored = mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.COMMAND, null);
             }
             if (rule != null) rule.apply(new MobContext(mob, level), true);
             JsonObject attrs = new JsonObject();
-            BuiltInRegistries.ATTRIBUTE.holders().forEach(hh -> {
+            BuiltInRegistries.ATTRIBUTE.listElements().forEach(hh -> {
                 var inst = mob.getAttribute(hh);
-                if (inst != null) attrs.addProperty(hh.key().location().toString(), inst.getValue());
+                if (inst != null) attrs.addProperty(hh.key().identifier().toString(), inst.getValue());
             });
             stats.add("attributes", attrs);
             stats.addProperty("health", mob.getHealth());
             stats.addProperty("name", mob.getDisplayName().getString());
-            CompoundTag t = new CompoundTag();
-            mob.saveWithoutId(t);
+            CompoundTag t = MobNbt.save(mob);
             mob.discard();
             return t;
         }).get(30, TimeUnit.SECONDS);
         byte[] png = mc.submit(() -> {
-            Entity ce = type.create(mc.level);
+            Entity ce = type.create(mc.level, EntitySpawnReason.LOAD);
             if (!(ce instanceof LivingEntity le)) throw new BadRequest("cannot render " + type.getDescriptionId());
-            le.load(tag);
+            MobNbt.load(le, tag);
             return OffscreenRenderer.entity(le, w, h, yaw, pitch);
-        }).get(30, TimeUnit.SECONDS);
+        }).thenCompose(f -> f).get(30, TimeUnit.SECONDS);
         stats.addProperty("png", java.util.Base64.getEncoder().encodeToString(png));
         return MiniHttp.Response.json(GSON.toJson(stats));
     }
@@ -560,13 +562,13 @@ public final class EditorBridge {
         String result = server.submit(() -> {
             ServerPlayer sp = server.getPlayerList().getPlayer(mc.player.getUUID());
             if (sp == null) throw new BadRequest("player not found on the server");
-            ServerLevel level = sp.serverLevel();
-            Entity e = type.create(level);
+            ServerLevel level = sp.level();
+            Entity e = type.create(level, EntitySpawnReason.COMMAND);
             if (!(e instanceof Mob mob)) throw new BadRequest(type.getDescriptionId() + " is not a mob");
             Vec3 look = sp.getLookAngle();
             Vec3 at = sp.position().add(look.x * 3, 0, look.z * 3);
-            mob.moveTo(at.x, at.y, at.z, sp.getYRot() + 180f, 0f);
-            if (vanilla) EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(mob.blockPosition()), MobSpawnType.COMMAND, null);
+            mob.snapTo(at.x, at.y, at.z, sp.getYRot() + 180f, 0f);
+            if (vanilla) EventHooks.finalizeMobSpawn(mob, level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.COMMAND, null);
             level.addFreshEntity(mob);
             if (rule != null) {
                 RuleManager.putOverlay(rule);
@@ -590,10 +592,10 @@ public final class EditorBridge {
         String key = packGeneration + "|" + itemId + "|" + s;
         byte[] cached = ICONS.get(key);
         if (cached == null) {
-            ResourceLocation rl = ResourceLocation.tryParse(itemId);
+            Identifier rl = Identifier.tryParse(itemId);
             Optional<Item> item = rl == null ? Optional.empty() : BuiltInRegistries.ITEM.getOptional(rl);
             if (item.isEmpty()) throw new BadRequest("unknown item " + itemId);
-            cached = mc.submit(() -> OffscreenRenderer.item(new ItemStack(item.get()), s)).get(30, TimeUnit.SECONDS);
+            cached = mc.submit(() -> OffscreenRenderer.item(new ItemStack(item.get()), s)).thenCompose(f -> f).get(30, TimeUnit.SECONDS);
             ICONS.put(key, cached);
         }
         return new MiniHttp.Response(200, "image/png", cached);

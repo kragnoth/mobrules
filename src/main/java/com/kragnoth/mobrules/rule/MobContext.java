@@ -27,14 +27,14 @@ public final class MobContext {
 
     /** In-game day number (0 on the first day). */
     public long day() {
-        if (day < 0) day = level.getDayTime() / 24000L;
+        if (day < 0) day = level.getOverworldClockTime() / 24000L;
         return day;
     }
 
     /** Horizontal distance from the world spawn point, in blocks. */
     public double distanceFromSpawn() {
         if (distance < 0) {
-            BlockPos spawn = level.getSharedSpawnPos();
+            BlockPos spawn = level.getRespawnData().pos();
             double dx = pos.getX() - spawn.getX(), dz = pos.getZ() - spawn.getZ();
             distance = Math.sqrt(dx * dx + dz * dz);
         }
@@ -44,5 +44,10 @@ public final class MobContext {
     /** Vanilla local difficulty (roughly 0.75 to 6.75). */
     public float localDifficulty() {
         return difficulty.getEffectiveDifficulty();
+    }
+
+    /** 0 = full moon ... 7 = waxing gibbous, counted from the overworld clock in every dimension. */
+    public static int moonPhase(ServerLevel level) {
+        return (int) Math.floorMod(level.getOverworldClockTime() / 24000L, 8L);
     }
 }

@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.phys.AABB;
 
 /**
@@ -23,14 +23,14 @@ import net.minecraft.world.phys.AABB;
  * are never blocked unless listed in "types".
  */
 public final class SpawnControl {
-    private static final Set<MobSpawnType> WORLD_SPAWNS = Set.of(MobSpawnType.NATURAL, MobSpawnType.SPAWNER,
-            MobSpawnType.STRUCTURE, MobSpawnType.PATROL, MobSpawnType.REINFORCEMENT, MobSpawnType.EVENT,
-            MobSpawnType.TRIAL_SPAWNER, MobSpawnType.JOCKEY);
+    private static final Set<EntitySpawnReason> WORLD_SPAWNS = Set.of(EntitySpawnReason.NATURAL, EntitySpawnReason.SPAWNER,
+            EntitySpawnReason.STRUCTURE, EntitySpawnReason.PATROL, EntitySpawnReason.REINFORCEMENT, EntitySpawnReason.EVENT,
+            EntitySpawnReason.TRIAL_SPAWNER, EntitySpawnReason.JOCKEY);
 
     public boolean block;
     public int maxCount = -1;
     public double radius = 48;
-    public Set<MobSpawnType> types = WORLD_SPAWNS;
+    public Set<EntitySpawnReason> types = WORLD_SPAWNS;
 
     public static SpawnControl parse(JsonElement e, String path) {
         SpawnControl s = new SpawnControl();
@@ -45,10 +45,10 @@ public final class SpawnControl {
         }
         if (o.has("types")) {
             List<String> names = Json.strings(o.get("types"), path + ".types");
-            Set<MobSpawnType> set = new HashSet<>();
+            Set<EntitySpawnReason> set = new HashSet<>();
             for (String n : names) {
                 try {
-                    set.add(MobSpawnType.valueOf(n.toUpperCase(Locale.ROOT)));
+                    set.add(EntitySpawnReason.valueOf(n.equalsIgnoreCase("spawn_egg") ? "SPAWN_ITEM_USE" : n.toUpperCase(Locale.ROOT)));
                 } catch (IllegalArgumentException ex) {
                     throw new RuleException(path + ".types", "unknown spawn type '" + n + "'");
                 }
@@ -59,7 +59,7 @@ public final class SpawnControl {
     }
 
     /** @return true if the spawn should be cancelled */
-    public boolean denies(MobContext c, MobSpawnType type) {
+    public boolean denies(MobContext c, EntitySpawnReason type) {
         if (!types.contains(type)) return false;
         if (block) return true;
         if (maxCount >= 0) {

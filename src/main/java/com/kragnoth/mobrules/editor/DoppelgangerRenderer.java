@@ -4,34 +4,46 @@ import com.kragnoth.mobrules.entity.Doppelganger;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.HumanoidArmorModel;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.ArmorModelSet;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
+import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.client.renderer.entity.layers.CustomHeadLayer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.client.renderer.entity.layers.WingsLayer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.resources.DefaultPlayerSkin;
-import net.minecraft.client.resources.PlayerSkin;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.PlayerModelType;
+import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.ItemStack;
 
 /** Draws a doppelganger with its owner's skin (slim or wide arms) and the player's armor layers. */
-public class DoppelgangerRenderer extends HumanoidMobRenderer<Doppelganger, PlayerModel<Doppelganger>> {
-    private final PlayerModel<Doppelganger> wide;
-    private final PlayerModel<Doppelganger> slim;
+public class DoppelgangerRenderer extends MobRenderer<Doppelganger, AvatarRenderState, PlayerModel> {
+    private final PlayerModel wide;
+    private final PlayerModel slim;
 
     public DoppelgangerRenderer(EntityRendererProvider.Context ctx) {
-        super(ctx, new PlayerModel<>(ctx.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
+        super(ctx, new PlayerModel(ctx.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
         wide = model;
-        slim = new PlayerModel<>(ctx.bakeLayer(ModelLayers.PLAYER_SLIM), true);
+        slim = new PlayerModel(ctx.bakeLayer(ModelLayers.PLAYER_SLIM), true);
+        addLayer(new CustomHeadLayer<>(this, ctx.getModelSet(), ctx.getPlayerSkinRenderCache()));
+        addLayer(new WingsLayer<>(this, ctx.getModelSet(), ctx.getEquipmentRenderer()));
+        addLayer(new ItemInHandLayer<>(this));
         addLayer(new HumanoidArmorLayer<>(this,
-                new HumanoidArmorModel<>(ctx.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
-                new HumanoidArmorModel<>(ctx.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),
-                ctx.getModelManager()));
+                ArmorModelSet.bake(ModelLayers.PLAYER_ARMOR, ctx.getModelSet(), part -> new PlayerModel(part, false)),
+                ctx.getEquipmentRenderer()));
     }
 
     static PlayerSkin skin(Doppelganger d) {
@@ -43,20 +55,37 @@ public class DoppelgangerRenderer extends HumanoidMobRenderer<Doppelganger, Play
     }
 
     @Override
-    public void render(Doppelganger d, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
-        model = skin(d).model() == PlayerSkin.Model.SLIM ? slim : wide;
-        HumanoidModel.ArmPose main = d.getMainHandItem().isEmpty() ? HumanoidModel.ArmPose.EMPTY
-                : d.isAggressive() && d.getMainHandItem().getItem() instanceof BowItem ? HumanoidModel.ArmPose.BOW_AND_ARROW
-                : HumanoidModel.ArmPose.ITEM;
-        HumanoidModel.ArmPose off = d.getOffhandItem().isEmpty() ? HumanoidModel.ArmPose.EMPTY : HumanoidModel.ArmPose.ITEM;
-        boolean right = d.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
-        model.rightArmPose = right ? main : off;
-        model.leftArmPose = right ? off : main;
-        super.render(d, yaw, partialTick, pose, buffers, light);
+    public AvatarRenderState createRenderState() {
+        return new AvatarRenderState();
     }
 
     @Override
-    public ResourceLocation getTextureLocation(Doppelganger d) {
-        return skin(d).texture();
+    public void extractRenderState(Doppelganger d, AvatarRenderState state, float partialTick) {
+        super.extractRenderState(d, state, partialTick);
+        HumanoidMobRenderer.extractHumanoidRenderState(d, state, partialTick, itemModelResolver);
+        state.skin = skin(d);
+        state.id = d.getId();
+        HumanoidModel.ArmPose main = d.isAggressive() && d.getMainHandItem().getItem() instanceof BowItem
+                ? HumanoidModel.ArmPose.BOW_AND_ARROW : pose(d.getMainHandItem());
+        HumanoidModel.ArmPose off = pose(d.getOffhandItem());
+        boolean right = d.getMainArm() == HumanoidArm.RIGHT;
+        state.rightArmPose = right ? main : off;
+        state.leftArmPose = right ? off : main;
+    }
+
+    private static HumanoidModel.ArmPose pose(ItemStack held) {
+        if (held.isEmpty()) return HumanoidModel.ArmPose.EMPTY;
+        return held.is(ItemTags.SPEARS) ? HumanoidModel.ArmPose.SPEAR : HumanoidModel.ArmPose.ITEM;
+    }
+
+    @Override
+    public void submit(AvatarRenderState state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
+        model = state.skin.model() == PlayerModelType.SLIM ? slim : wide;
+        super.submit(state, pose, collector, camera);
+    }
+
+    @Override
+    public Identifier getTextureLocation(AvatarRenderState state) {
+        return state.skin.body().texturePath();
     }
 }

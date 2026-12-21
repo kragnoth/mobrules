@@ -6,8 +6,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
+import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One rule file: {@code data/<namespace>/mobrules/<path>.json}. Its id is {@code <namespace>:<path>}.
@@ -34,7 +34,7 @@ public final class Rule {
         KEYS = Set.copyOf(k);
     }
 
-    public final ResourceLocation id;
+    public final Identifier id;
     public final int priority;
     @Nullable public final String group;
     public final boolean stop;
@@ -51,15 +51,15 @@ public final class Rule {
     @Nullable public final BossBarSpec bossBar;
     @Nullable public final SpawnControl spawn;
     @Nullable public final Spawner spawner;
-    @Nullable public final Extras.OnDeath onDeath;
-    @Nullable public final Extras.Variant variant;
-    @Nullable public final Extras.Aura particles;
+    public final Extras.@Nullable OnDeath onDeath;
+    public final Extras.@Nullable Variant variant;
+    public final Extras.@Nullable Aura particles;
     public final List<Ability> abilities;
-    @Nullable public final Affix.Def affix;
-    @Nullable public final Affix.Roll affixes;
+    public final Affix.@Nullable Def affix;
+    public final Affix.@Nullable Roll affixes;
     @Nullable public final Nemesis nemesis;
 
-    private Rule(ResourceLocation id, JsonObject o, RegistryAccess registries) {
+    private Rule(Identifier id, JsonObject o, RegistryAccess registries) {
         String p = id.toString();
         this.id = id;
         priority = (int) Json.number(o, "priority", 0, p);
@@ -92,7 +92,7 @@ public final class Rule {
      * {@code {"affix_set": {"pool": "elite", "conditions": {...}, "affixes": [ {"affix": "Vampiric", "combat": {...}}, ... ]}}}.
      * Each entry becomes its own rule {@code <file id>/<affix name>}; the set's pool and conditions are defaults.
      */
-    public static List<Rule> parseAll(ResourceLocation id, JsonElement e, RegistryAccess registries) {
+    public static List<Rule> parseAll(Identifier id, JsonElement e, RegistryAccess registries) {
         String ps = id.toString();
         JsonObject o = Json.object(e, ps);
         if (!o.has("affix_set")) {
@@ -133,7 +133,7 @@ public final class Rule {
 
     /** @return null if the rule is disabled */
     @Nullable
-    public static Rule parse(ResourceLocation id, JsonElement e, RegistryAccess registries) {
+    public static Rule parse(Identifier id, JsonElement e, RegistryAccess registries) {
         JsonObject o = Json.object(e, id.toString());
         Json.checkKeys(o, id.toString(), KEYS);
         if (!Json.bool(o, "enabled", true, id.toString())) return null;

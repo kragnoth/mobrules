@@ -46,25 +46,25 @@ public final class MobRulesClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         if (!MobRulesClientConfig.ENABLED.get()) {
-            mc.player.displayClientMessage(Component.literal("The Mob Rules editor is turned off in mobrules-client.toml.").withStyle(ChatFormatting.RED), false);
+            mc.player.sendSystemMessage(Component.literal("The Mob Rules editor is turned off in mobrules-client.toml.").withStyle(ChatFormatting.RED));
             return;
         }
         if (mc.getSingleplayerServer() == null) {
-            mc.player.displayClientMessage(Component.literal("The Mob Rules editor works in singleplayer or when hosting a LAN world. "
-                    + "Build rules there, then copy the datapack to your server.").withStyle(ChatFormatting.YELLOW), false);
+            mc.player.sendSystemMessage(Component.literal("The Mob Rules editor works in singleplayer or when hosting a LAN world. "
+                    + "Build rules there, then copy the datapack to your server.").withStyle(ChatFormatting.YELLOW));
             return;
         }
         try {
             String url = EditorBridge.start();
-            mc.player.displayClientMessage(Component.literal("Mob Rules editor: ").withStyle(ChatFormatting.GOLD)
+            mc.player.sendSystemMessage(Component.literal("Mob Rules editor: ").withStyle(ChatFormatting.GOLD)
                     .append(Component.literal("[open in browser]").withStyle(Style.EMPTY.withColor(ChatFormatting.AQUA).withUnderlined(true)
-                            .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))
-                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(url))))), false);
-            mc.player.displayClientMessage(Component.literal("Only this computer can use it, and the link stops working when you leave the world.")
-                    .withStyle(ChatFormatting.GRAY), false);
+                            .withClickEvent(new ClickEvent.OpenUrl(java.net.URI.create(url)))
+                            .withHoverEvent(new HoverEvent.ShowText(Component.literal(url))))));
+            mc.player.sendSystemMessage(Component.literal("Only this computer can use it, and the link stops working when you leave the world.")
+                    .withStyle(ChatFormatting.GRAY));
         } catch (Exception ex) {
             MobRules.LOGGER.error("[Mob Rules] could not start the editor", ex);
-            mc.player.displayClientMessage(Component.literal("Could not start the editor: " + ex.getMessage()).withStyle(ChatFormatting.RED), false);
+            mc.player.sendSystemMessage(Component.literal("Could not start the editor: " + ex.getMessage()).withStyle(ChatFormatting.RED));
         }
     }
 }

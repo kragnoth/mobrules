@@ -1,4 +1,4 @@
-# Mob Rules (NeoForge 1.21.1)
+# Mob Rules (NeoForge 26.1.2)
 
 Datapack JSON rules for modpack makers. Each rule picks mobs by what, where, when and how they
 spawned, then changes them: any attribute (with scaling), gear, effects, flags, riders, combat,
@@ -76,8 +76,8 @@ All present conditions must pass.
 
 ## Attributes
 
-Any registered attribute, including other mods' attributes. Short names try
-`minecraft:generic.<name>` first.
+Any registered attribute, including other mods' attributes. Short names mean
+`minecraft:<name>`. The 1.21.1 ids (`minecraft:generic.max_health`, `player.…`) still work.
 
 ```json
 "attributes": {

@@ -18,7 +18,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
@@ -50,7 +50,7 @@ public final class Nemesis {
     public final List<String> names, taunts;
     public final String title, announce;
     public final Map<Holder<Attribute>, Double> stats = new LinkedHashMap<>();
-    private final Map<Holder<Attribute>, ResourceLocation> statIds = new LinkedHashMap<>();
+    private final Map<Holder<Attribute>, Identifier> statIds = new LinkedHashMap<>();
     public final int maxLevel, glowAt;
     public final List<ItemSpec> reward;
     public final double xpPerLevel;
@@ -66,17 +66,17 @@ public final class Nemesis {
         if (o.has("stats")) {
             JsonObject s = Json.object(o.get("stats"), p + ".stats");
             for (var e : s.entrySet()) {
-                ResourceLocation id = AttributeAction.resolve(e.getKey(), p + ".stats." + e.getKey());
-                var h = BuiltInRegistries.ATTRIBUTE.getHolderOrThrow(ResourceKey.create(Registries.ATTRIBUTE, id));
+                Identifier id = AttributeAction.resolve(e.getKey(), p + ".stats." + e.getKey());
+                var h = BuiltInRegistries.ATTRIBUTE.getOrThrow(ResourceKey.create(Registries.ATTRIBUTE, id));
                 stats.put(h, e.getValue().getAsDouble());
-                statIds.put(h, ResourceLocation.fromNamespaceAndPath("mobrules", "nemesis/" + id.getPath()));
+                statIds.put(h, Identifier.fromNamespaceAndPath("mobrules", "nemesis/" + id.getPath()));
             }
         } else {
             for (String[] d : new String[][]{{"max_health", "0.3"}, {"attack_damage", "0.2"}}) {
-                ResourceLocation id = AttributeAction.resolve(d[0], p);
-                var h = BuiltInRegistries.ATTRIBUTE.getHolderOrThrow(ResourceKey.create(Registries.ATTRIBUTE, id));
+                Identifier id = AttributeAction.resolve(d[0], p);
+                var h = BuiltInRegistries.ATTRIBUTE.getOrThrow(ResourceKey.create(Registries.ATTRIBUTE, id));
                 stats.put(h, Double.parseDouble(d[1]));
-                statIds.put(h, ResourceLocation.fromNamespaceAndPath("mobrules", "nemesis/" + id.getPath()));
+                statIds.put(h, Identifier.fromNamespaceAndPath("mobrules", "nemesis/" + id.getPath()));
             }
         }
         maxLevel = Math.max(1, (int) Json.number(o, "max_level", 10, p));
@@ -95,12 +95,12 @@ public final class Nemesis {
     }
 
     public static int level(Mob mob) {
-        return mob.getPersistentData().getInt(LVL);
+        return mob.getPersistentData().getIntOr(LVL, 0);
     }
 
     private static List<String> victims(CompoundTag d) {
         List<String> out = new ArrayList<>();
-        for (Tag t : d.getList(VICTIMS, Tag.TAG_STRING)) out.add(t.getAsString());
+        for (Tag t : d.getListOrEmpty(VICTIMS)) t.asString().ifPresent(out::add);
         return out;
     }
 
@@ -112,27 +112,27 @@ public final class Nemesis {
     /** The mob just killed a player. */
     public void onKill(Mob mob, ServerPlayer victim, ServerLevel level) {
         CompoundTag d = mob.getPersistentData();
-        String vname = victim.getGameProfile().getName();
+        String vname = victim.getGameProfile().name();
         List<String> vs = victims(d);
         if (!vs.contains(vname)) {
-            ListTag l = d.getList(VICTIMS, Tag.TAG_STRING);
+            ListTag l = d.getListOrEmpty(VICTIMS);
             l.add(StringTag.valueOf(vname));
             d.put(VICTIMS, l);
             vs.add(vname);
         }
         if (!d.contains(NAME)) d.putString(NAME, names.get(mob.getRandom().nextInt(names.size())));
-        int lvl = Math.min(maxLevel, d.getInt(LVL) + 1);
+        int lvl = Math.min(maxLevel, d.getIntOr(LVL, 0) + 1);
         d.putInt(LVL, lvl);
         for (var e : stats.entrySet()) {
             AttributeInstance inst = mob.getAttribute(e.getKey());
             if (inst == null) continue;
-            ResourceLocation id = statIds.get(e.getKey());
+            Identifier id = statIds.get(e.getKey());
             inst.removeModifier(id);
             inst.addPermanentModifier(new AttributeModifier(id, e.getValue() * lvl, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         }
         mob.setHealth(mob.getMaxHealth());
         mob.setPersistenceRequired();
-        String full = title.replace("{name}", d.getString(NAME)).replace("{victim}", vs.get(0)).replace("{level}", String.valueOf(lvl));
+        String full = title.replace("{name}", d.getStringOr(NAME, "")).replace("{victim}", vs.get(0)).replace("{level}", String.valueOf(lvl));
         mob.setCustomName(Component.literal(full).withStyle(ChatFormatting.RED));
         mob.setCustomNameVisible(true);
         if (glowAt > 0 && lvl >= glowAt) mob.setGlowingTag(true);
@@ -142,13 +142,13 @@ public final class Nemesis {
     /** The mob is about to target this player. */
     public void onTarget(Mob mob, Player p) {
         CompoundTag d = mob.getPersistentData();
-        if (d.getInt(LVL) <= 0 || taunts.isEmpty() || !(p instanceof ServerPlayer sp)) return;
-        String name = sp.getGameProfile().getName();
+        if (d.getIntOr(LVL, 0) <= 0 || taunts.isEmpty() || !(p instanceof ServerPlayer sp)) return;
+        String name = sp.getGameProfile().name();
         if (!victims(d).contains(name)) return;
         long now = mob.level().getGameTime();
-        if (now < d.getLong(TAUNT_AT)) return;
+        if (now < d.getLongOr(TAUNT_AT, 0L)) return;
         d.putLong(TAUNT_AT, now + 600);
-        String line = taunts.get(mob.getRandom().nextInt(taunts.size())).replace("{victim}", name).replace("{name}", d.getString(NAME));
+        String line = taunts.get(mob.getRandom().nextInt(taunts.size())).replace("{victim}", name).replace("{name}", d.getStringOr(NAME, ""));
         sp.sendSystemMessage(Component.empty().append(mob.getDisplayName()).append(Component.literal(": " + line).withStyle(ChatFormatting.GRAY)));
     }
 
@@ -163,7 +163,7 @@ public final class Nemesis {
                 if (!st.isEmpty()) drops.add(new ItemEntity(level, mob.getX(), mob.getY(), mob.getZ(), st));
             }
         }
-        boolean revenge = victims(mob.getPersistentData()).contains(killer.getGameProfile().getName());
+        boolean revenge = victims(mob.getPersistentData()).contains(killer.getGameProfile().name());
         Component msg = Component.literal(killer.getName().getString() + (revenge ? " has avenged themselves on " : " has slain ") + mob.getDisplayName().getString() + "!").withStyle(ChatFormatting.GOLD);
         if (announce.equals("all")) level.getServer().getPlayerList().broadcastSystemMessage(msg, false);
         else if (announce.equals("victim")) killer.sendSystemMessage(msg);

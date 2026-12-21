@@ -3,7 +3,7 @@ package com.kragnoth.mobrules.rule;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.util.RandomSource;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** A weighted random pick. */
 public final class Weighted<T> {

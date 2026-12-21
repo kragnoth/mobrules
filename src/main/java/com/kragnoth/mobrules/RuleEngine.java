@@ -49,7 +49,7 @@ import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** Applies rules to mobs and runs their combat/behavior/loot/boss bar effects. Server side only. */
 public final class RuleEngine {
@@ -221,7 +221,7 @@ public final class RuleEngine {
                 && mob.getBoundingBox().inflate(0.4).intersects(st.pendingTarget.getBoundingBox())) {
             st.liveHit = true;
             LivingEntity t = st.pendingTarget;
-            t.hurt(mob.damageSources().mobAttack(mob), st.live.contactDamage(mob));
+            t.hurtServer(level, mob.damageSources().mobAttack(mob), st.live.contactDamage(mob));
             net.minecraft.world.phys.Vec3 dv = t.position().subtract(mob.position()).multiply(1, 0, 1);
             if (dv.lengthSqr() > 0.01) dv = dv.normalize();
             t.setDeltaMovement(dv.x * 0.8, 0.4, dv.z * 0.8);
@@ -312,7 +312,7 @@ public final class RuleEngine {
             if (rule.behavior != null && rule.behavior.hostileTo != null && mob instanceof PathfinderMob pm) {
                 var matcher = rule.behavior.hostileTo;
                 mob.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(mob, LivingEntity.class, 10, true, false,
-                        t -> matcher.matches(t.getType().builtInRegistryHolder())
+                        (t, lvl) -> matcher.matches(t.getType().builtInRegistryHolder())
                                 && !(t instanceof Player p && (p.isCreative() || p.isSpectator()))));
                 if (!(mob instanceof Enemy)) {
                     if (mob.getAttribute(Attributes.ATTACK_DAMAGE) != null) {
@@ -325,7 +325,7 @@ public final class RuleEngine {
             if (rule.needsTick()) TICKING.add(mob);
             if (rule.bossBar != null && !BARS.containsKey(mob)) {
                 BossBarSpec spec = rule.bossBar;
-                ServerBossEvent bar = new ServerBossEvent(mob.getDisplayName(), spec.color, spec.style);
+                ServerBossEvent bar = new ServerBossEvent(java.util.UUID.randomUUID(), mob.getDisplayName(), spec.color, spec.style);
                 bar.setDarkenScreen(spec.darkenSky);
                 BARS.put(mob, bar);
             }
@@ -385,7 +385,7 @@ public final class RuleEngine {
                 }
                 if (mob.isOnFire()) {
                     if (c.fireImmune) mob.clearFire();
-                    else if (c.sunImmune && mob.level().isDay() && mob.level().canSeeSky(mob.blockPosition())
+                    else if (c.sunImmune && mob.level().isBrightOutside() && mob.level().canSeeSky(mob.blockPosition())
                             && !mob.isInLava() && !mob.isInWater()) mob.clearFire();
                 }
             }
@@ -466,7 +466,7 @@ public final class RuleEngine {
 
     static void onDamageDealt(LivingDamageEvent.Post event) {
         LivingEntity target = event.getEntity();
-        if (target.level().isClientSide() || event.getNewDamage() <= 0) return;
+        if (target.level().isClientSide() || event.getHealthDamage() <= 0) return;
         DamageSource src = event.getSource();
         if (src.is(DamageTypes.THORNS)) return; // never bounce thorns back and forth
         if (src.getEntity() instanceof Mob attacker) {
@@ -476,7 +476,7 @@ public final class RuleEngine {
                 MobContext ctx = new MobContext(attacker, (ServerLevel) attacker.level());
                 for (EffectSpec e : c.hitEffects) e.apply(target, ctx);
                 if (c.igniteSeconds > 0) target.igniteForSeconds((float) c.igniteSeconds);
-                if (c.lifesteal > 0) attacker.heal((float) (event.getNewDamage() * c.lifesteal));
+                if (c.lifesteal > 0) attacker.heal((float) (event.getHealthDamage() * c.lifesteal));
             }
         }
         if (target instanceof Mob mob && src.getEntity() instanceof LivingEntity attacker && attacker != mob) {
@@ -485,7 +485,7 @@ public final class RuleEngine {
                 if (c == null) continue;
                 MobContext ctx = new MobContext(mob, (ServerLevel) mob.level());
                 if (c.thorns > 0 && src.getDirectEntity() == attacker) {
-                    attacker.hurt(mob.damageSources().thorns(mob), (float) c.thorns);
+                    attacker.hurtServer((ServerLevel) mob.level(), mob.damageSources().thorns(mob), (float) c.thorns);
                 }
                 for (EffectSpec e : c.attackerEffects) e.apply(attacker, ctx);
             }
@@ -499,11 +499,11 @@ public final class RuleEngine {
             Combat c = rule.combat;
             if (c == null) continue;
             MobContext ctx = new MobContext(mob, level);
-            if (!c.reinforcements.isEmpty() && level.getGameTime() >= data.getLong("mobrules_reinforce_at")) {
+            if (!c.reinforcements.isEmpty() && level.getGameTime() >= data.getLongOr("mobrules_reinforce_at", 0L)) {
                 data.putLong("mobrules_reinforce_at", level.getGameTime() + c.reinforceCooldown);
                 for (var s : c.reinforcements) s.spawn(mob, level, ctx);
             }
-            if (c.enrageBelow > 0 && !data.getBoolean("mobrules_enraged") && mob.getHealth() <= mob.getMaxHealth() * c.enrageBelow) {
+            if (c.enrageBelow > 0 && !data.getBooleanOr("mobrules_enraged", false) && mob.getHealth() <= mob.getMaxHealth() * c.enrageBelow) {
                 data.putBoolean("mobrules_enraged", true);
                 for (EffectSpec e : c.enrageEffects) e.apply(mob, ctx);
                 level.sendParticles(net.minecraft.core.particles.ParticleTypes.ANGRY_VILLAGER, mob.getX(), mob.getY() + mob.getBbHeight(), mob.getZ(), 6, 0.4, 0.3, 0.4, 0);
@@ -560,7 +560,7 @@ public final class RuleEngine {
             if (b.ignoreWearing != null && next instanceof Player p) {
                 for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
                     ItemStack worn = p.getItemBySlot(slot);
-                    if (!worn.isEmpty() && b.ignoreWearing.matches(worn.getItemHolder())) {
+                    if (!worn.isEmpty() && b.ignoreWearing.matches(worn.typeHolder())) {
                         event.setCanceled(true);
                         return;
                     }
@@ -585,8 +585,8 @@ public final class RuleEngine {
         boolean playerKill = event.getSource().getEntity() instanceof Player;
         int looting = 0;
         if (event.getSource().getEntity() instanceof LivingEntity killer) {
-            var holder = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
-                    .getHolder(net.minecraft.world.item.enchantment.Enchantments.LOOTING);
+            var holder = level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                    .get(net.minecraft.world.item.enchantment.Enchantments.LOOTING);
             if (holder.isPresent()) looting = net.minecraft.world.item.enchantment.EnchantmentHelper.getEnchantmentLevel(holder.get(), killer);
         }
         for (Rule rule : rules) {

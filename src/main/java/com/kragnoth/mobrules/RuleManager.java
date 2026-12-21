@@ -10,14 +10,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** Loads {@code data/<ns>/mobrules/**.json} on world load and /reload. */
-public final class RuleManager extends SimpleJsonResourceReloadListener {
+public final class RuleManager extends SimpleJsonResourceReloadListener<JsonElement> {
     private static final Gson GSON = new GsonBuilder().create();
 
     private static volatile List<Rule> rules = List.of();
@@ -31,15 +31,15 @@ public final class RuleManager extends SimpleJsonResourceReloadListener {
     private final RegistryAccess registries;
 
     public RuleManager(RegistryAccess registries) {
-        super(GSON, "mobrules");
+        super(net.minecraft.util.ExtraCodecs.JSON, net.minecraft.resources.FileToIdConverter.json("mobrules"));
         this.registries = registries;
     }
 
     @Override
-    protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
+    protected void apply(Map<Identifier, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
         List<Rule> loaded = new ArrayList<>();
         List<String> errs = new ArrayList<>();
-        for (Map.Entry<ResourceLocation, JsonElement> f : files.entrySet()) {
+        for (Map.Entry<Identifier, JsonElement> f : files.entrySet()) {
             try {
                 loaded.addAll(Rule.parseAll(f.getKey(), f.getValue(), registries));
             } catch (Exception ex) {
@@ -53,7 +53,7 @@ public final class RuleManager extends SimpleJsonResourceReloadListener {
         Map<String, Rule> ids = new HashMap<>();
         for (Rule r : loaded) ids.put(r.id.toString(), r);
         Map<String, JsonElement> src = new HashMap<>();
-        for (Map.Entry<ResourceLocation, JsonElement> f : files.entrySet()) src.put(f.getKey().toString(), f.getValue());
+        for (Map.Entry<Identifier, JsonElement> f : files.entrySet()) src.put(f.getKey().toString(), f.getValue());
         rules = List.copyOf(loaded);
         byId = Map.copyOf(ids);
         sources = Map.copyOf(src);

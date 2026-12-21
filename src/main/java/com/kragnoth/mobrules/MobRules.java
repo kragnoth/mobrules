@@ -1,12 +1,13 @@
 package com.kragnoth.mobrules;
 
 import com.mojang.logging.LogUtils;
+import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
@@ -35,14 +36,14 @@ public final class MobRules {
     public MobRules(IEventBus modBus, ModContainer container) {
         VERSION = container.getModInfo().getVersion().toString();
         container.registerConfig(ModConfig.Type.COMMON, MobRulesConfig.SPEC);
-        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) com.kragnoth.mobrules.editor.MobRulesClient.init(modBus, container);
+        if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) com.kragnoth.mobrules.editor.MobRulesClient.init(modBus, container);
         MobRulesAttachments.register(modBus);
         com.kragnoth.mobrules.entity.MobRulesEntities.register(modBus);
 
         var bus = NeoForge.EVENT_BUS;
-        bus.addListener(AddReloadListenerEvent.class, e -> {
-            e.addListener(new RuleManager(e.getRegistryAccess()));
-            e.addListener(new WorldEvents());
+        bus.addListener(AddServerReloadListenersEvent.class, e -> {
+            e.addListener(Identifier.fromNamespaceAndPath(MODID, "rules"), new RuleManager(e.getRegistryAccess()));
+            e.addListener(Identifier.fromNamespaceAndPath(MODID, "events"), new WorldEvents());
         });
         bus.addListener(net.neoforged.neoforge.event.server.ServerStoppingEvent.class, e -> RuleEngine.clearTempBlocks());
         bus.addListener(RegisterCommandsEvent.class, e -> MobRulesCommand.register(e.getDispatcher()));

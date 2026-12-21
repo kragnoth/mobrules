@@ -8,7 +8,7 @@ import java.util.Set;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 
 /**
@@ -17,7 +17,7 @@ import net.minecraft.tags.TagKey;
  * With only exclusions, everything else matches.
  */
 public final class Matcher<T> {
-    private final Set<ResourceLocation> ids = new HashSet<>(), notIds = new HashSet<>();
+    private final Set<Identifier> ids = new HashSet<>(), notIds = new HashSet<>();
     private final List<TagKey<T>> tags = new ArrayList<>(), notTags = new ArrayList<>();
     private final Set<String> namespaces = new HashSet<>(), notNamespaces = new HashSet<>();
 
@@ -31,9 +31,9 @@ public final class Matcher<T> {
                 if (s.endsWith(":*")) {
                     (not ? m.notNamespaces : m.namespaces).add(s.substring(0, s.length() - 2));
                 } else if (s.startsWith("#")) {
-                    (not ? m.notTags : m.tags).add(TagKey.create(registry, ResourceLocation.parse(s.substring(1))));
+                    (not ? m.notTags : m.tags).add(TagKey.create(registry, Identifier.parse(s.substring(1))));
                 } else {
-                    (not ? m.notIds : m.ids).add(ResourceLocation.parse(s));
+                    (not ? m.notIds : m.ids).add(Identifier.parse(s));
                 }
             } catch (Exception ex) {
                 throw new RuleException(path, "bad id or tag '" + raw + "'");
@@ -47,7 +47,7 @@ public final class Matcher<T> {
     }
 
     public boolean matches(Holder<T> holder) {
-        ResourceLocation id = holder.unwrapKey().map(ResourceKey::location).orElse(null);
+        Identifier id = holder.unwrapKey().map(ResourceKey::identifier).orElse(null);
         if (id != null && (notIds.contains(id) || notNamespaces.contains(id.getNamespace()))) return false;
         for (TagKey<T> t : notTags) if (holder.is(t)) return false;
         if (!hasPositives()) return true;
@@ -57,7 +57,7 @@ public final class Matcher<T> {
     }
 
     /** For things without tags (e.g. dimensions): ids and namespaces only. */
-    public boolean matchesId(ResourceLocation id) {
+    public boolean matchesId(Identifier id) {
         if (notIds.contains(id) || notNamespaces.contains(id.getNamespace())) return false;
         if (!hasPositives()) return true;
         return ids.contains(id) || namespaces.contains(id.getNamespace());

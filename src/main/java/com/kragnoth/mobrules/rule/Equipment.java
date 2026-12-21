@@ -10,7 +10,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * <pre>
@@ -28,6 +28,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class Equipment {
     private static final String[] SLOT_NAMES = {"mainhand", "offhand", "head", "chest", "legs", "feet", "body"};
+    /** Every slot but the saddle, which became a slot after 1.21.1: clearing gear leaves saddles alone. */
+    private static final Set<EquipmentSlot> GEAR = java.util.EnumSet.complementOf(java.util.EnumSet.of(EquipmentSlot.SADDLE));
     private static final Set<String> KEYS = Set.of("mode", "clear", "sets", "mainhand", "offhand", "head", "chest",
             "legs", "feet", "body", "drop_chance", "can_pick_up_loot");
 
@@ -66,10 +68,10 @@ public final class Equipment {
         if (o.has("drop_chance")) {
             JsonElement dc = o.get("drop_chance");
             if (Json.isNumber(dc)) {
-                for (EquipmentSlot slot : EquipmentSlot.values()) eq.dropChance.put(slot, dc.getAsFloat());
+                for (EquipmentSlot slot : GEAR) eq.dropChance.put(slot, dc.getAsFloat());
             } else {
                 JsonObject d = Json.object(dc, path + ".drop_chance");
-                if (d.has("all")) for (EquipmentSlot slot : EquipmentSlot.values()) eq.dropChance.put(slot, d.get("all").getAsFloat());
+                if (d.has("all")) for (EquipmentSlot slot : GEAR) eq.dropChance.put(slot, d.get("all").getAsFloat());
                 for (String key : d.keySet()) {
                     if (key.equals("all")) continue;
                     eq.dropChance.put(slot(key, path + ".drop_chance"), d.get(key).getAsFloat());
@@ -102,7 +104,7 @@ public final class Equipment {
 
     public void apply(MobContext c) {
         Mob mob = c.mob;
-        if (clear) for (EquipmentSlot slot : EquipmentSlot.values()) mob.setItemSlot(slot, ItemStack.EMPTY);
+        if (clear) for (EquipmentSlot slot : GEAR) mob.setItemSlot(slot, ItemStack.EMPTY);
         Set<EquipmentSlot> done = java.util.EnumSet.noneOf(EquipmentSlot.class);
         Map<EquipmentSlot, Weighted<ItemSpec>> set = sets.pick(c.random);
         if (set != null) {
