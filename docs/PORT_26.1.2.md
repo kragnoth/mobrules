@@ -63,3 +63,5 @@ doppelganger rendering) has not been run.
 3. A rule with `nbt`, one with `slime_size`, and a spawner without `persistent`: the mob keeps its gear and health.
 4. `/mobrules event start`: title, sound, boss bar; save and reload while it runs.
 5. Dedicated server start, `/reload`, `/mobrules errors`.
+6. Armor on a pillager, vindicator, evoker and illusioner: standing, walking, aiming, attacking, casting, riding, arms folded;
+   dyed, trimmed and enchanted pieces; a modded suit; `illagerArmor = false`.

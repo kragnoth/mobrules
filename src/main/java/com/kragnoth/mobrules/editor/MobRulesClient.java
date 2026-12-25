@@ -16,7 +16,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
-/** Client-only setup: the /mobrules_editor command and the editor's lifetime. */
+/** Client-only setup: the /mobrules_editor command, the editor's lifetime, the doppelganger and armor on illagers. */
 public final class MobRulesClient {
     private MobRulesClient() {}
 
@@ -24,6 +24,7 @@ public final class MobRulesClient {
         container.registerConfig(ModConfig.Type.CLIENT, MobRulesClientConfig.SPEC);
         modBus.addListener(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers.class,
                 e -> e.registerEntityRenderer(com.kragnoth.mobrules.entity.MobRulesEntities.DOPPELGANGER.get(), DoppelgangerRenderer::new));
+        IllagerArmorLayer.register(modBus);
         NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, e -> e.getDispatcher().register(
                 Commands.literal("mobrules_editor").executes(c -> {
                     open();

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **Armor on illagers.** Pillagers, vindicators, evokers and illusioners show the armor they wear, vanilla or modded, on clients
+  that have Mob Rules. Vanilla never draws it. Turn it off with `illagerArmor` in `config/mobrules-client.toml`.
+
 ## 0.9.0 (Minecraft 26.1.2)
 - **Named mobs**: define a custom mob once in `data/<ns>/mobrules_mobs/` and use its id in natural spawns, spawners, riders,
   summons, reinforcements, eggs and commands. It is a normal mob underneath, so clients need nothing extra. See the README.
