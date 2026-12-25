@@ -139,6 +139,7 @@ Health is refilled after `max_health` changes unless `"heal": false`.
 
 - A set picks a whole matching loadout. Per-slot lists then fill the slots the set didn't cover.
 - Drop chance follows vanilla rules: below 1 needs a recent player hit, and 2 or more always drops undamaged.
+- `fill_empty` keeps what the mob already wears. A kept piece that is sure to drop, like a raid captain's banner, stays sure to drop.
 - Vanilla never draws armor on illagers, though it protects them. Players with Mob Rules on their own client see it on
   pillagers, vindicators, evokers and illusioners; `illagerArmor` in `config/mobrules-client.toml` turns that off. Other players
   can still join and see them unarmored. While an illager's arms are folded, its sleeves are hidden.

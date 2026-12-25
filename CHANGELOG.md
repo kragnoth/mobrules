@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (Minecraft 26.1.2)
 - **Armor on illagers.** Pillagers, vindicators, evokers and illusioners show the armor they wear, vanilla or modded, on clients
   that have Mob Rules. Vanilla never draws it. Turn it off with `illagerArmor` in `config/mobrules-client.toml`.
+- Equipment with `"mode": "fill_empty"` no longer lowers the drop chance of a piece the mob keeps and is sure to drop, such as a
+  raid captain's banner.
 
 ## 0.9.0 (Minecraft 26.1.2)
 - **Named mobs**: define a custom mob once in `data/<ns>/mobrules_mobs/` and use its id in natural spawns, spawners, riders,

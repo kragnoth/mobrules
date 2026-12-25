@@ -105,6 +105,13 @@ public final class Equipment {
     public void apply(MobContext c) {
         Mob mob = c.mob;
         if (clear) for (EquipmentSlot slot : GEAR) mob.setItemSlot(slot, ItemStack.EMPTY);
+        // fill_empty leaves worn pieces alone, so one that is sure to drop stays sure to: a raid captain's banner
+        Set<EquipmentSlot> kept = java.util.EnumSet.noneOf(EquipmentSlot.class);
+        if (fillEmpty) {
+            for (EquipmentSlot slot : GEAR) {
+                if (!mob.getItemBySlot(slot).isEmpty() && mob.getDropChances().byEquipment(slot) > 1) kept.add(slot);
+            }
+        }
         Set<EquipmentSlot> done = java.util.EnumSet.noneOf(EquipmentSlot.class);
         Map<EquipmentSlot, Weighted<ItemSpec>> set = sets.pick(c.random);
         if (set != null) {
@@ -116,7 +123,9 @@ public final class Equipment {
         for (Map.Entry<EquipmentSlot, Weighted<ItemSpec>> x : slots.entrySet()) {
             if (!done.contains(x.getKey())) equip(c, x.getKey(), x.getValue());
         }
-        for (Map.Entry<EquipmentSlot, Float> x : dropChance.entrySet()) mob.setDropChance(x.getKey(), x.getValue());
+        for (Map.Entry<EquipmentSlot, Float> x : dropChance.entrySet()) {
+            if (!kept.contains(x.getKey())) mob.setDropChance(x.getKey(), x.getValue());
+        }
         if (canPickUpLoot != null) mob.setCanPickUpLoot(canPickUpLoot);
     }
 
