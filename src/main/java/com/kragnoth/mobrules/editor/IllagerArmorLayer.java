@@ -82,7 +82,10 @@ final class IllagerArmorLayer<S extends IllagerRenderState> extends RenderLayer<
     public void submit(PoseStack pose, SubmitNodeCollector collector, int light, S state, float yRot, float xRot) {
         Worn worn = state.getRenderData(WORN);
         if (worn == null) return;
-        // both are only settled after the entity's state was first read
+        // these may still change between reading the entity and drawing it
+        worn.bodyRot = state.bodyRot;
+        worn.yRot = yRot;
+        worn.xRot = xRot;
         worn.lightCoords = state.lightCoords;
         worn.outlineColor = state.outlineColor;
         piece(pose, collector, light, worn, worn.chestEquipment, EquipmentSlot.CHEST);
