@@ -1,0 +1,464 @@
+{
+  "root": "/home/kragnoth/projects/mobrules",
+  "source": [
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/MobRules.java",
+      "package": "com.kragnoth.mobrules",
+      "types": [
+        "MobRules"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.MobRules"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/MobRulesConfig.java",
+      "package": "com.kragnoth.mobrules",
+      "types": [
+        "MobRulesConfig"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.MobRulesConfig"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/RuleManager.java",
+      "package": "com.kragnoth.mobrules",
+      "types": [
+        "RuleManager"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.RuleManager"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/MobRulesAttachments.java",
+      "package": "com.kragnoth.mobrules",
+      "types": [
+        "MobRulesAttachments"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.MobRulesAttachments"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/FixedDamageMeleeGoal.java",
+      "package": "com.kragnoth.mobrules",
+      "types": [
+        "FixedDamageMeleeGoal"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.FixedDamageMeleeGoal"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/RuleEngine.java",
+      "package": "com.kragnoth.mobrules",
+      "types": [
+        "RuleEngine",
+        "Resolved",
+        "AbilityState",
+        "TempBlock"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.RuleEngine",
+        "com.kragnoth.mobrules.Resolved",
+        "com.kragnoth.mobrules.AbilityState",
+        "com.kragnoth.mobrules.TempBlock"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/MobRulesCommand.java",
+      "package": "com.kragnoth.mobrules",
+      "types": [
+        "MobRulesCommand"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.MobRulesCommand"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/WorldEvents.java",
+      "package": "com.kragnoth.mobrules",
+      "types": [
+        "WorldEvents",
+        "Def",
+        "State"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.WorldEvents",
+        "com.kragnoth.mobrules.Def",
+        "com.kragnoth.mobrules.State"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/editor/MobRulesClientConfig.java",
+      "package": "com.kragnoth.mobrules.editor",
+      "types": [
+        "MobRulesClientConfig"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.editor.MobRulesClientConfig"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/editor/EditorBridge.java",
+      "package": "com.kragnoth.mobrules.editor",
+      "types": [
+        "EditorBridge",
+        "BadRequest"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.editor.EditorBridge",
+        "com.kragnoth.mobrules.editor.BadRequest"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/editor/RegistryExport.java",
+      "package": "com.kragnoth.mobrules.editor",
+      "types": [
+        "RegistryExport"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.editor.RegistryExport"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/editor/MobRulesClient.java",
+      "package": "com.kragnoth.mobrules.editor",
+      "types": [
+        "MobRulesClient"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.editor.MobRulesClient"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/editor/MiniHttp.java",
+      "package": "com.kragnoth.mobrules.editor",
+      "types": [
+        "MiniHttp",
+        "Request",
+        "Response"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.editor.MiniHttp",
+        "com.kragnoth.mobrules.editor.Request",
+        "com.kragnoth.mobrules.editor.Response"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/editor/OffscreenRenderer.java",
+      "package": "com.kragnoth.mobrules.editor",
+      "types": [
+        "OffscreenRenderer",
+        "Draw"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.editor.OffscreenRenderer",
+        "com.kragnoth.mobrules.editor.Draw"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/editor/DoppelgangerRenderer.java",
+      "package": "com.kragnoth.mobrules.editor",
+      "types": [
+        "DoppelgangerRenderer"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.editor.DoppelgangerRenderer"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Loot.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Loot"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Loot"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/ItemSpec.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "ItemSpec"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.ItemSpec"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Equipment.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Equipment"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Equipment"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/NumberSpec.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "NumberSpec"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.NumberSpec"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Matcher.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Matcher"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Matcher"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Ability.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Ability",
+        "Type",
+        "AbilityHooks"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Ability",
+        "com.kragnoth.mobrules.rule.Type",
+        "com.kragnoth.mobrules.rule.AbilityHooks"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/BossBarSpec.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "BossBarSpec"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.BossBarSpec"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Extras.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Extras",
+        "Summon",
+        "OnDeath",
+        "Variant",
+        "Aura"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Extras",
+        "com.kragnoth.mobrules.rule.Summon",
+        "com.kragnoth.mobrules.rule.OnDeath",
+        "com.kragnoth.mobrules.rule.Variant",
+        "com.kragnoth.mobrules.rule.Aura"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Affix.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Affix",
+        "Def",
+        "Roll"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Affix",
+        "com.kragnoth.mobrules.rule.Def",
+        "com.kragnoth.mobrules.rule.Roll"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Weighted.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Weighted"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Weighted"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/EffectSpec.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "EffectSpec"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.EffectSpec"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Spawner.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Spawner"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Spawner"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/SpawnControl.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "SpawnControl"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.SpawnControl"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/MobContext.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "MobContext"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.MobContext"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Conditions.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Conditions"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Conditions"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Rider.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Rider"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Rider"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/AttributeAction.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "AttributeAction",
+        "Op"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.AttributeAction",
+        "com.kragnoth.mobrules.rule.Op"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Nemesis.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Nemesis"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Nemesis"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Rule.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Rule"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Rule"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Combat.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Combat",
+        "DamageMod"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Combat",
+        "com.kragnoth.mobrules.rule.DamageMod"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/RuleException.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "RuleException"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.RuleException"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Identity.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Identity"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Identity"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Json.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Json"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Json"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Behavior.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Behavior"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Behavior"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/rule/Range.java",
+      "package": "com.kragnoth.mobrules.rule",
+      "types": [
+        "Range"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.rule.Range"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/entity/Doppelganger.java",
+      "package": "com.kragnoth.mobrules.entity",
+      "types": [
+        "Doppelganger"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.entity.Doppelganger"
+      ]
+    },
+    {
+      "file": "src/main/java/com/kragnoth/mobrules/entity/MobRulesEntities.java",
+      "package": "com.kragnoth.mobrules.entity",
+      "types": [
+        "MobRulesEntities"
+      ],
+      "fqns": [
+        "com.kragnoth.mobrules.entity.MobRulesEntities"
+      ]
+    }
+  ],
+  "classes": []
+}
